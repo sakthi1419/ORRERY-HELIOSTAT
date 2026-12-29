@@ -352,23 +352,90 @@ export const LEVELS = [
   }),
   createLevel({
     id: 2,
-    name: "Moving Collector",
-    description: "Intercept the patrolling light collector to charge it.",
-    sun: { x: 160, y: 340, angle: 0 },
+    name: "Split Lane Orrery",
+    description: "Charge both moving collectors along the split brass rails.",
+    sun: { x: 150, y: 270, angle: 0 },
     mirrors: [
-      { x: 420, y: 340, angle: 90 },
-      { x: 420, y: 170, angle: 0 },
+      { x: 260, y: 270, angle: 45 },
+      { x: 260, y: 155, angle: 90 },
+      { x: 260, y: 385, angle: 90 },
     ],
     receptors: [
       {
-        x: 620,
-        y: 170,
-        speed: 1.1,
-        track: { from: { x: 540, y: 170 }, to: { x: 670, y: 170 } },
+        x: 560,
+        y: 155,
+        speed: 0.75,
+        track: { from: { x: 440, y: 155 }, to: { x: 660, y: 155 } },
+      },
+      {
+        x: 560,
+        y: 385,
+        speed: 0.85,
+        track: { from: { x: 440, y: 385 }, to: { x: 660, y: 385 } },
       },
     ],
     arms: [],
-    pillars: [{ x: 290, y: 205, w: 48, h: 48 }],
+    pillars: [
+      { x: 420, y: 246, w: 56, h: 48 },
+      { x: 520, y: 246, w: 56, h: 48 },
+    ],
+    chargeRate: 0.65,
+    decayRate: 0.1,
+    timeLimit: 75,
+    checkObjectives(state, engine) {
+      const [upper, lower] = state.receptors;
+      if (!upper || !lower) return;
+      if (!state.objectives.upperCharged && upper.charged) {
+        state.objectives.upperCharged = true;
+        if (engine) engine.addScore(200);
+      }
+      if (!state.objectives.lowerCharged && lower.charged) {
+        state.objectives.lowerCharged = true;
+        if (engine) engine.addScore(200);
+      }
+    },
+    renderOverlay(ctx, state) {
+      const [upper, lower] = state.receptors;
+      if (!upper || !lower) return;
+
+      // Objective checklist panel inside bottom-left corner of the terrace
+      const items = [
+        [!!upper.charged, "Charge Upper Rail (+200)"],
+        [!!lower.charged, "Charge Lower Rail (+200)"],
+        [!!state.completed, "Unlock Level 3 (+500 + time)"],
+      ];
+      ctx.fillStyle = "rgba(11, 16, 32, 0.82)";
+      ctx.fillRect(72, 372, 214, 68);
+      ctx.strokeStyle = PALETTE.brassDark;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(72, 372, 214, 68);
+      ctx.font = "11px monospace";
+      ctx.textAlign = "left";
+      items.forEach(([done, label], i) => {
+        ctx.fillStyle = done ? PALETTE.receptorOn : PALETTE.muted;
+        ctx.fillText(`${done ? "[x]" : "[ ]"} ${label}`, 82, 390 + i * 18);
+      });
+
+      // Guidance banner
+      let tip = "Split Lane Rule: Charged nodes lock in! Charge one rail, then redirect the beam.";
+      if (state.completed) {
+        tip = "Level 2 Complete — Level 3 Unlocked! Press N or click Next.";
+      } else if (upper.charged && !lower.charged) {
+        tip = "Upper rail locked! Rotate the center mirror to direct the beam downward.";
+      } else if (lower.charged && !upper.charged) {
+        tip = "Lower rail locked! Rotate the center mirror to direct the beam upward.";
+      }
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.88)";
+      ctx.fillRect(300, 412, 428, 32);
+      ctx.strokeStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassMid;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(300, 412, 428, 32);
+      ctx.fillStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassLight;
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(tip, 514, 432);
+    },
   }),
   createLevel({
     id: 3,
