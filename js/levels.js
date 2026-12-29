@@ -94,6 +94,8 @@ function createLevel(config) {
       state.failed = false;
       state.failReason = "";
       state.timeRemaining = typeof config.timeLimit === "number" ? config.timeLimit : null;
+      state.integrity = 100;
+      state.hazardFlash = 0;
       state.objectives = {
         aligned: false,
         illuminated: false,
@@ -102,6 +104,15 @@ function createLevel(config) {
     },
     update(dt, state, engine) {
       if (state.failed) return;
+
+      if (state.hazardFlash > 0) {
+        state.hazardFlash = Math.max(0, state.hazardFlash - dt * 3);
+      }
+
+      // Optional level-specific hazard updates (e.g., moving eclipse shutters)
+      if (typeof config.updateHazards === "function") {
+        config.updateHazards(dt, state);
+      }
 
       updateOrreryArms(state.arms, dt, state);
       updateCollectors(state.receptors, dt);
@@ -378,10 +389,37 @@ export const LEVELS = [
     pillars: [
       { x: 420, y: 246, w: 56, h: 48 },
       { x: 520, y: 246, w: 56, h: 48 },
+      // Moving eclipse shutter (index 2)
+      { x: 356, y: 120, w: 32, h: 72, isHazard: true, speed: 1.05, phase: 0 },
     ],
     chargeRate: 0.65,
     decayRate: 0.1,
     timeLimit: 75,
+    updateHazards(dt, state) {
+      const shutter = state.pillars[2];
+      if (!shutter) return;
+      shutter.phase = (shutter.phase || 0) + dt * shutter.speed;
+      // Smoothly patrol vertically across the upper and lower beam lanes
+      const wave = 0.5 - 0.5 * Math.cos(shutter.phase);
+      shutter.y = 112 + wave * 240;
+
+      // Fair player contact feedback (gentle integrity drain while touching shutter)
+      const p = state.player;
+      const touching =
+        p &&
+        p.x + 14 > shutter.x &&
+        p.x - 14 < shutter.x + shutter.w &&
+        p.y + 14 > shutter.y &&
+        p.y - 14 < shutter.y + shutter.h;
+      if (touching && !state.completed) {
+        state.hazardFlash = 1;
+        state.integrity = Math.max(0, state.integrity - dt * 38);
+        if (state.integrity === 0) {
+          state.failed = true;
+          state.failReason = "SHUTTER CONTACT — INTEGRITY LOST";
+        }
+      }
+    },
     checkObjectives(state, engine) {
       const [upper, lower] = state.receptors;
       if (!upper || !lower) return;
@@ -397,6 +435,35 @@ export const LEVELS = [
     renderOverlay(ctx, state) {
       const [upper, lower] = state.receptors;
       if (!upper || !lower) return;
+
+      // Highlight the moving eclipse shutter hazard with warning border
+      const shutter = state.pillars[2];
+      if (shutter) {
+        ctx.save();
+        ctx.strokeStyle = state.hazardFlash > 0.1 ? "#ff6b6b" : "rgba(255, 138, 76, 0.8)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(shutter.x - 1, shutter.y - 1, shutter.w + 2, shutter.h + 2);
+        ctx.restore();
+      }
+
+      // Brief red edge flash when touching the hazard
+      if (state.hazardFlash > 0.05) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 107, 107, ${state.hazardFlash * 0.65})`;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(64, 88, 672, 364);
+        ctx.restore();
+      }
+
+      // Integrity bar in top-right of the terrace
+      if (!state.completed && state.integrity < 100) {
+        ctx.fillStyle = "rgba(11, 16, 32, 0.85)";
+        ctx.fillRect(584, 96, 144, 24);
+        ctx.fillStyle = state.integrity < 35 ? "#ff6b6b" : "#f6cf65";
+        ctx.fillRect(588, 102, Math.round(136 * (state.integrity / 100)), 12);
+        ctx.strokeStyle = PALETTE.brassDark;
+        ctx.strokeRect(584, 96, 144, 24);
+      }
 
       // Objective checklist panel inside bottom-left corner of the terrace
       const items = [
