@@ -678,7 +678,7 @@ export const LEVELS = [
         track: { from: { x: 270, y: 330 }, to: { x: 270, y: 430 } },
       },
     ],
-    playerStart: { x: 620, y: 300 },
+    playerStart: { x: 620, y: 350 },
     pillars: [
       { x: 450, y: 195, w: 42, h: 44 },
       { x: 390, y: 360, w: 42, h: 44 },
@@ -863,7 +863,7 @@ export const LEVELS = [
       {
         x: 260,
         y: 200,
-        speed: 0.42,
+        speed: 0.16,
         orbit: { x: 190, y: 270, radius: 70 },
       },
       {
@@ -873,7 +873,7 @@ export const LEVELS = [
         track: { from: { x: 270, y: 330 }, to: { x: 270, y: 430 } },
       },
     ],
-    playerStart: { x: 620, y: 300 },
+    playerStart: { x: 650, y: 370 },
     pillars: [
       { x: 450, y: 195, w: 42, h: 44 },
       { x: 390, y: 360, w: 42, h: 44 },
@@ -915,7 +915,7 @@ export const LEVELS = [
       }
     },
     filterChargeTargets(state) {
-      const chargeOrder = config.chargeSequence;
+      const chargeOrder = this.chargeSequence;
       const nodeOrder = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
       const activeTarget = chargeOrder[state.chargeSequenceIndex];
       state.receptors.forEach((node, i) => {
@@ -923,7 +923,7 @@ export const LEVELS = [
       });
     },
     checkObjectives(state, engine) {
-      const chargeOrder = config.chargeSequence;
+      const chargeOrder = this.chargeSequence;
       const nodeOrder = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
       const target = chargeOrder[state.chargeSequenceIndex];
       const targetIndex = nodeOrder.indexOf(target);
@@ -934,7 +934,7 @@ export const LEVELS = [
       if (engine) engine.addScore(250 + (state.chargeSequenceIndex - 1) * 100);
     },
     checkCompletion(state, allCharged, engine) {
-      const victory = allCharged && state.chargeSequenceIndex === config.chargeSequence.length;
+      const victory = allCharged && state.chargeSequenceIndex === this.chargeSequence.length;
       if (!victory) return false;
       if (!state.finalBonusAwarded) {
         state.finalBonusAwarded = true;
