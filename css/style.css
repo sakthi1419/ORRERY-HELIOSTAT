@@ -105,6 +105,9 @@ button:hover {
   aspect-ratio: 800 / 500;
   background: #070b17;
   border-radius: 6px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: pointer;
 }
 
 .status-bar {

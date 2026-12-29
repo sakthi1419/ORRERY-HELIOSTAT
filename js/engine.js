@@ -10,13 +10,15 @@ export class GameEngine {
     this.width = 800;
     this.height = 500;
 
-    // Ensure logical canvas resolution is 800x500
+    // Ensure logical canvas resolution is 800x500 and crisp pixel-art rendering
     this.canvas.width = this.width;
     this.canvas.height = this.height;
+    this.ctx.imageSmoothingEnabled = false;
 
     this.levels = levels;
     this.currentLevelIndex = 0;
     this.levelState = {};
+    this.pointer = { x: -1, y: -1, hoveredMirrorIndex: -1 };
 
     this.running = false;
     this.paused = false;
@@ -31,6 +33,39 @@ export class GameEngine {
     this.onPauseChange = callbacks.onPauseChange || null;
 
     this._loop = this._loop.bind(this);
+    this._handleMove = this._handleMove.bind(this);
+    this._handleClick = this._handleClick.bind(this);
+
+    this.canvas.addEventListener("mousemove", this._handleMove);
+    this.canvas.addEventListener("click", this._handleClick);
+  }
+
+  _getCanvasPoint(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * this.width,
+      y: ((e.clientY - rect.top) / rect.height) * this.height,
+    };
+  }
+
+  _handleMove(e) {
+    const pt = this._getCanvasPoint(e);
+    this.pointer.x = pt.x;
+    this.pointer.y = pt.y;
+    const mirrors = this.levelState.mirrors || [];
+    this.pointer.hoveredMirrorIndex = mirrors.findIndex(
+      (m) => Math.hypot(pt.x - m.x, pt.y - m.y) <= 22
+    );
+  }
+
+  _handleClick(e) {
+    if (this.paused) return;
+    const pt = this._getCanvasPoint(e);
+    const mirrors = this.levelState.mirrors || [];
+    const idx = mirrors.findIndex((m) => Math.hypot(pt.x - m.x, pt.y - m.y) <= 22);
+    if (idx !== -1) {
+      mirrors[idx].angle = (mirrors[idx].angle + 45) % 360;
+    }
   }
 
   get currentLevel() {

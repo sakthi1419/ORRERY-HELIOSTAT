@@ -1,79 +1,89 @@
-/**
- * Shared placeholder renderer for each level so the 800x500 canvas
- * and reusable game loop can be verified immediately.
- */
-function renderOrbitScene(ctx, state, level) {
-  const { width, height, elapsed } = state;
-  const cx = width / 2;
-  const cy = height / 2;
+import {
+  drawBackground,
+  drawTerrace,
+  drawSun,
+  drawPillar,
+  drawReceptor,
+  drawMirror,
+  drawBeam,
+  traceBeam,
+  PALETTE,
+} from "./pixelArt.js";
 
-  // Background
-  ctx.fillStyle = "#070b17";
-  ctx.fillRect(0, 0, width, height);
-
-  // Subtle grid
-  ctx.strokeStyle = "rgba(147, 161, 199, 0.08)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= width; x += 50) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= height; y += 50) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-
-  // Orbit rings
-  for (let i = 1; i <= level.rings; i++) {
-    const r = i * 48;
-    ctx.strokeStyle = "rgba(244, 185, 66, 0.2)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const angle = elapsed * (level.speed / i) + i * 1.3;
-    const px = cx + Math.cos(angle) * r;
-    const py = cy + Math.sin(angle) * r;
-
-    ctx.fillStyle = level.accent;
-    ctx.beginPath();
-    ctx.arc(px, py, 6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Central sun
-  ctx.fillStyle = "#f4b942";
-  ctx.beginPath();
-  ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Level info overlay
-  ctx.fillStyle = "#e6ecff";
-  ctx.font = "bold 20px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(`Level ${level.id}: ${level.name}`, 24, 38);
-
-  ctx.fillStyle = "#93a1c7";
-  ctx.font = "14px system-ui, sans-serif";
-  ctx.fillText(level.description, 24, 62);
-}
+const PLAY_BOUNDS = { x: 60, y: 84, w: 680, h: 372 };
 
 function createLevel(config) {
   return {
     ...config,
     init(state) {
-      state.angle = 0;
+      state.bounds = PLAY_BOUNDS;
+      state.sun = { ...config.sun };
+      state.mirrors = config.mirrors.map((m) => ({ ...m }));
+      state.receptors = config.receptors.map((r) => ({ ...r, lit: false }));
+      state.pillars = (config.pillars || []).map((p) => ({ ...p }));
+      state.beamSegments = [];
+      state.completed = false;
     },
-    update(dt, state) {
-      state.angle += dt * config.speed;
+    update(_dt, state) {
+      state.beamSegments = traceBeam(
+        state.sun,
+        state.mirrors,
+        state.receptors,
+        state.pillars,
+        state.bounds
+      );
+      state.completed =
+        state.receptors.length > 0 && state.receptors.every((r) => r.lit);
     },
-    render(ctx, state) {
-      renderOrbitScene(ctx, state, config);
+    render(ctx, state, engine) {
+      const { width, height, elapsed, bounds, sun, mirrors, receptors, pillars, beamSegments } = state;
+
+      // 1. Twilight sky, stars & mountains
+      drawBackground(ctx, width, height, elapsed);
+
+      // 2. Clear pixel-art stone & brass play terrace
+      drawTerrace(ctx, bounds);
+
+      // 3. Light beam
+      drawBeam(ctx, beamSegments);
+
+      // 4. Obstacle pillars
+      for (const p of pillars) drawPillar(ctx, p);
+
+      // 5. Target receptors
+      for (const r of receptors) drawReceptor(ctx, r, elapsed);
+
+      // 6. Interactive heliostat mirrors
+      mirrors.forEach((m, i) => {
+        const hovered = engine && engine.pointer.hoveredMirrorIndex === i;
+        drawMirror(ctx, m, hovered);
+      });
+
+      // 7. Central solar emitter
+      drawSun(ctx, sun, elapsed);
+
+      // 8. Top HUD header inside the sky band
+      ctx.fillStyle = PALETTE.brassLight;
+      ctx.font = "bold 18px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(`LEVEL ${config.id}: ${config.name.toUpperCase()}`, 60, 38);
+
+      ctx.fillStyle = PALETTE.muted;
+      ctx.font = "13px monospace";
+      ctx.fillText("Click mirrors to rotate 45° and energize the receptor.", 60, 60);
+
+      // Completion badge
+      if (state.completed) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fillRect(width - 250, 22, 190, 38);
+        ctx.strokeStyle = PALETTE.receptorOn;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(width - 250, 22, 190, 38);
+        ctx.fillStyle = PALETTE.receptorOn;
+        ctx.font = "bold 14px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("RECEPTOR ALIGNED!", width - 155, 46);
+      }
     },
   };
 }
@@ -82,41 +92,71 @@ export const LEVELS = [
   createLevel({
     id: 1,
     name: "First Light",
-    description: "Align the inner mirror with the solar axis.",
-    rings: 1,
-    speed: 0.9,
-    accent: "#6ec1ff",
+    description: "Rotate the mirror to guide the solar beam into the receptor.",
+    sun: { x: 180, y: 270, angle: 0 },
+    mirrors: [{ x: 460, y: 270, angle: 0 }],
+    receptors: [{ x: 460, y: 150 }],
+    pillars: [],
   }),
   createLevel({
     id: 2,
     name: "Twin Orbits",
-    description: "Synchronize two concentric heliostat rings.",
-    rings: 2,
-    speed: 1.1,
-    accent: "#7de2b8",
+    description: "Bounce the beam around the central brass pillar.",
+    sun: { x: 160, y: 340, angle: 0 },
+    mirrors: [
+      { x: 420, y: 340, angle: 90 },
+      { x: 420, y: 170, angle: 0 },
+    ],
+    receptors: [{ x: 640, y: 170 }],
+    pillars: [{ x: 300, y: 200, w: 48, h: 48 }],
   }),
   createLevel({
     id: 3,
     name: "Solstice Drift",
-    description: "Balance three orbital reflectors in phase.",
-    rings: 3,
-    speed: 1.3,
-    accent: "#f7a8b8",
+    description: "Route sunlight through three heliostat mirrors.",
+    sun: { x: 150, y: 170, angle: 0 },
+    mirrors: [
+      { x: 340, y: 170, angle: 0 },
+      { x: 340, y: 360, angle: 90 },
+      { x: 610, y: 360, angle: 0 },
+    ],
+    receptors: [{ x: 610, y: 170 }],
+    pillars: [
+      { x: 455, y: 230, w: 52, h: 52 },
+    ],
   }),
   createLevel({
     id: 4,
     name: "Eclipse Relay",
-    description: "Maintain beam continuity across four rings.",
-    rings: 4,
-    speed: 1.5,
-    accent: "#c49bff",
+    description: "Navigate twin shadow blocks across the observatory.",
+    sun: { x: 160, y: 270, angle: 0 },
+    mirrors: [
+      { x: 280, y: 270, angle: 0 },
+      { x: 280, y: 140, angle: 90 },
+      { x: 600, y: 140, angle: 0 },
+      { x: 600, y: 370, angle: 90 },
+    ],
+    receptors: [{ x: 440, y: 370 }],
+    pillars: [
+      { x: 410, y: 230, w: 44, h: 72 },
+      { x: 510, y: 230, w: 44, h: 72 },
+    ],
   }),
   createLevel({
     id: 5,
     name: "Aphelion Array",
-    description: "Harmonic alignment of the full five-ring orrery.",
-    rings: 4,
-    speed: 1.9,
-    accent: "#ffd166",
+    description: "Align the full grand array around the central core.",
+    sun: { x: 400, y: 270, angle: 0 },
+    mirrors: [
+      { x: 620, y: 270, angle: 0 },
+      { x: 620, y: 140, angle: 90 },
+      { x: 180, y: 140, angle: 0 },
+      { x: 180, y: 390, angle: 90 },
+    ],
+    receptors: [{ x: 420, y: 390 }],
+    pillars: [
+      { x: 300, y: 240, w: 48, h: 48 },
+      { x: 490, y: 240, w: 48, h: 48 },
+    ],
   }),
 ];
