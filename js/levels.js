@@ -8,6 +8,8 @@ import {
   drawBeam,
   drawPlayer,
   drawOrreryArm,
+  drawGear,
+  drawGearLink,
   drawCollectorTrack,
   traceBeam,
   PALETTE,
@@ -16,6 +18,7 @@ import {
   updateOrreryArms,
   updateCollectors,
   updateChargedNodes,
+  updateInterlockedGears,
 } from "./mechanics.js";
 import {
   resolvePlayerCollisions,
@@ -82,6 +85,13 @@ function createLevel(config) {
         ...a,
         subArm: a.subArm ? { ...a.subArm } : null,
       }));
+      state.gears = (config.gears || []).map((gear) => ({ ...gear }));
+      state.gearConnections = (config.gearConnections || []).map((link) => ({ ...link }));
+      for (const gear of state.gears) {
+        if (typeof gear.driverMirrorIndex === "number") {
+          gear.inputAngle = state.mirrors[gear.driverMirrorIndex].angle;
+        }
+      }
       state.pillars = (config.pillars || []).map((p) => ({ ...p }));
       state.player = {
         x: config.playerStart ? config.playerStart.x : 110,
@@ -115,6 +125,8 @@ function createLevel(config) {
       const previousHazards = state.pillars
         .filter((pillar) => pillar.isHazard)
         .map((hazard) => ({ hazard, x: hazard.x, y: hazard.y }));
+
+      updateInterlockedGears(state.gears, state.gearConnections, state.mirrors);
 
       // Optional level-specific hazard updates (e.g., moving eclipse shutters)
       if (typeof config.updateHazards === "function") {
@@ -194,6 +206,8 @@ function createLevel(config) {
         mirrors,
         receptors,
         arms,
+        gears,
+        gearConnections,
         pillars,
         beamSegments,
         player,
@@ -209,6 +223,10 @@ function createLevel(config) {
       // 3. Moving collector tracks & epicycle orrery arms
       for (const r of receptors) drawCollectorTrack(ctx, r);
       for (const a of arms) drawOrreryArm(ctx, a);
+      for (const link of gearConnections) {
+        drawGearLink(ctx, gears[link.a], gears[link.b]);
+      }
+      for (const gear of gears) drawGear(ctx, gear);
 
       // 4. Light beam
       drawBeam(ctx, beamSegments);
@@ -613,34 +631,112 @@ export const LEVELS = [
   }),
   createLevel({
     id: 4,
-    name: "Retrograde Pair",
-    description: "Counter-rotating planetary arm sweeps the mirror through the beam.",
-    sun: { x: 160, y: 270, angle: 0 },
+    name: "Celestial Gear Chamber",
+    description: "Drive the coupled gears to route light across three moving charge rails.",
+    sun: { x: 130, y: 270, angle: 0 },
     mirrors: [
-      { x: 360, y: 270, angle: 45 },
-      { x: 600, y: 160, angle: 0 },
+      { x: 620, y: 350, angle: 45 },
+      { x: 270, y: 270, angle: 135 },
+      { x: 270, y: 145, angle: 135 },
     ],
-    arms: [
-      {
-        pivotX: 380,
-        pivotY: 270,
-        radius: 56,
-        orbitAngle: 0,
-        orbitSpeed: 0.65,
-        subArm: {
-          radius: 34,
-          orbitAngle: Math.PI / 2,
-          orbitSpeed: 1.15,
-          retrograde: true,
-          mirrorIndex: 0,
-        },
-      },
+    gears: [
+      { x: 620, y: 350, radius: 25, teeth: 40, angle: 45, driverMirrorIndex: 0 },
+      { x: 475, y: 255, radius: 30, teeth: 80, angle: 135 },
+      { x: 270, y: 145, radius: 34, teeth: 80, angle: 135, mirrorIndex: 2 },
+    ],
+    gearConnections: [
+      { a: 0, b: 1 },
+      { a: 1, b: 2 },
     ],
     receptors: [
-      { x: 600, y: 370 },
-      { x: 380, y: 130, speed: 0.9, orbit: { x: 380, y: 270, radius: 130 } },
+      {
+        x: 420,
+        y: 145,
+        speed: 0.16,
+        track: { from: { x: 420, y: 145 }, to: { x: 660, y: 145 } },
+      },
+      {
+        x: 340,
+        y: 215,
+        speed: 0.11,
+        track: { from: { x: 340, y: 215 }, to: { x: 545, y: 420 } },
+      },
+      {
+        x: 270,
+        y: 330,
+        speed: 0.28,
+        track: { from: { x: 270, y: 330 }, to: { x: 270, y: 430 } },
+      },
     ],
-    pillars: [{ x: 485, y: 235, w: 44, h: 72 }],
+    playerStart: { x: 620, y: 300 },
+    pillars: [
+      { x: 450, y: 195, w: 42, h: 44 },
+      { x: 390, y: 360, w: 42, h: 44 },
+    ],
+    chargeRate: 0.75,
+    decayRate: 0.06,
+    timeLimit: 110,
+    checkObjectives(state, engine) {
+      const labels = ["upperRail", "diagonalRail", "lowerRail"];
+      state.receptors.forEach((node, i) => {
+        const objective = labels[i];
+        if (node.charged && !state.objectives[objective]) {
+          state.objectives[objective] = true;
+          if (engine) engine.addScore(200);
+        }
+      });
+    },
+    renderOverlay(ctx, state) {
+      const outputGear = state.gears[2];
+      if (!outputGear) return;
+      const angle = ((outputGear.angle % 360) + 360) % 360;
+      let route = "BETWEEN RAILS";
+      if (Math.abs(angle - 135) < 8) route = "UPPER RAIL";
+      else if (Math.abs(angle - 157.5) < 8) route = "DIAGONAL RAIL";
+      else if (Math.abs(angle - 180) < 8) route = "LOWER RAIL";
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.86)";
+      ctx.fillRect(72, 96, 188, 78);
+      ctx.strokeStyle = PALETTE.brassMid;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(72, 96, 188, 78);
+      ctx.fillStyle = PALETTE.brassLight;
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("CELESTIAL GEAR TRAIN", 82, 114);
+      ctx.fillStyle = PALETTE.text;
+      ctx.font = "10px monospace";
+      ctx.fillText("Rotate the drive mirror +45°", 82, 134);
+      ctx.fillText(`OUTPUT ${Math.round(angle)}° · ${route}`, 82, 154);
+
+      const objectives = [
+        ["upperRail", "Upper rail node"],
+        ["diagonalRail", "Oblique rail node"],
+        ["lowerRail", "Lower rail node"],
+      ];
+      ctx.fillStyle = "rgba(11, 16, 32, 0.86)";
+      ctx.fillRect(72, 364, 188, 72);
+      ctx.strokeStyle = PALETTE.brassDark;
+      ctx.strokeRect(72, 364, 188, 72);
+      ctx.font = "10px monospace";
+      objectives.forEach(([key, label], i) => {
+        ctx.fillStyle = state.objectives[key] ? PALETTE.receptorOn : PALETTE.muted;
+        ctx.fillText(`${state.objectives[key] ? "[x]" : "[ ]"} ${label}`, 82, 382 + i * 18);
+      });
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.9)";
+      ctx.fillRect(282, 412, 446, 32);
+      ctx.strokeStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassMid;
+      ctx.strokeRect(282, 412, 446, 32);
+      ctx.fillStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassLight;
+      ctx.textAlign = "center";
+      ctx.font = "bold 10px monospace";
+      ctx.fillText(
+        "Click the drive mirror once for diagonal, twice for lower; charge and lock each node.",
+        505,
+        432
+      );
+    },
   }),
   createLevel({
     id: 5,
