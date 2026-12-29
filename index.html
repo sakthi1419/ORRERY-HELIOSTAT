@@ -11,8 +11,6 @@
     <header class="hud">
       <div class="hud-title">
         <h1>Orrey Heliostat</h1>
-        <span id="level-label" class="badge">Level 1 / 5</span>
-        <span id="score-label" class="badge">Score: 0</span>
       </div>
       <div class="hud-controls">
         <button id="btn-prev" type="button">Prev</button>
@@ -21,6 +19,33 @@
         <button id="btn-reset" type="button">Reset</button>
       </div>
     </header>
+
+    <section class="live-hud" aria-label="Live game status">
+      <div class="live-metric">
+        <span class="live-metric-label">Level</span>
+        <strong id="level-label" class="live-metric-value">Level 1 / 5</strong>
+      </div>
+      <div class="live-metric">
+        <span class="live-metric-label">Score</span>
+        <strong id="score-label" class="live-metric-value">Score: 0</strong>
+      </div>
+      <div class="live-metric">
+        <span class="live-metric-label">Timer</span>
+        <strong id="hud-timer" class="live-metric-value">--</strong>
+      </div>
+      <div class="live-metric">
+        <span class="live-metric-label">Objectives</span>
+        <strong id="hud-objectives" class="live-metric-value">0 / 0</strong>
+      </div>
+      <div class="live-metric">
+        <span class="live-metric-label">Resources</span>
+        <strong id="hud-resource" class="live-metric-value">--</strong>
+      </div>
+      <div class="live-metric">
+        <span class="live-metric-label">Status</span>
+        <strong id="hud-warning" class="live-metric-value" role="status" aria-live="polite">Ready</strong>
+      </div>
+    </section>
 
     <div class="canvas-wrapper">
       <canvas id="game-canvas" width="800" height="500" aria-label="Orrey Heliostat Game Canvas"></canvas>

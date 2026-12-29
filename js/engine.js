@@ -33,11 +33,13 @@ export class GameEngine {
     this.fps = 0;
     this._fpsTimer = 0;
     this._fpsFrames = 0;
+    this._hudTimer = 0;
 
     this.onLevelChange = callbacks.onLevelChange || null;
     this.onFpsUpdate = callbacks.onFpsUpdate || null;
     this.onPauseChange = callbacks.onPauseChange || null;
     this.onScoreChange = callbacks.onScoreChange || null;
+    this.onHudUpdate = callbacks.onHudUpdate || null;
 
     this._loop = this._loop.bind(this);
     this._handleMove = this._handleMove.bind(this);
@@ -165,12 +167,43 @@ export class GameEngine {
     }
   }
 
+  _notifyHudUpdate() {
+    if (!this.onHudUpdate) return;
+
+    const state = this.levelState;
+    const receptors = state.receptors || [];
+    const pillars = state.pillars || [];
+    this.onHudUpdate({
+      level: this.currentLevelIndex + 1,
+      totalLevels: this.levels.length,
+      score: this.score,
+      timeRemaining: typeof state.timeRemaining === "number" ? state.timeRemaining : null,
+      chargedCount: typeof state.chargedCount === "number"
+        ? state.chargedCount
+        : receptors.filter((receptor) => receptor.charged).length,
+      objectiveCount: receptors.length,
+      chargeSequenceIndex: state.chargeSequenceIndex || 0,
+      chargeSequenceTotal: state.chargeSequenceTotal || 0,
+      integrity: typeof state.integrity === "number" ? state.integrity : null,
+      showIntegrity: pillars.some((pillar) => pillar.isHazard)
+        || (typeof state.integrity === "number" && state.integrity < 100),
+      hazardActive: pillars.some((pillar) => pillar.isHazard),
+      hazardFlash: state.hazardFlash || 0,
+      paused: this.paused,
+      completed: !!state.completed,
+      finalVictory: !!state.finalVictory,
+      failed: !!state.failed,
+      failReason: state.failReason || "",
+    });
+  }
+
   unlockNextLevel() {
     if (this.currentLevelIndex + 1 < this.levels.length) {
       this.unlockedLevelIndex = Math.max(this.unlockedLevelIndex, this.currentLevelIndex + 1);
       if (this.onLevelChange) {
         this.onLevelChange(this.currentLevel, this.currentLevelIndex, this.levels.length, this.unlockedLevelIndex);
       }
+      this._notifyHudUpdate();
     }
   }
 
@@ -196,6 +229,7 @@ export class GameEngine {
     if (this.onLevelChange) {
       this.onLevelChange(this.currentLevel, this.currentLevelIndex, this.levels.length, this.unlockedLevelIndex);
     }
+    this._notifyHudUpdate();
   }
 
   nextLevel() {
@@ -240,6 +274,7 @@ export class GameEngine {
     if (this.onPauseChange) {
       this.onPauseChange(this.paused);
     }
+    this._notifyHudUpdate();
   }
 
   _loop(now) {
@@ -274,6 +309,13 @@ export class GameEngine {
     const level = this.currentLevel;
     if (level && typeof level.update === "function") {
       level.update(dt, this.levelState, this);
+    }
+    if (this.onHudUpdate) {
+      this._hudTimer += dt;
+      if (this._hudTimer >= 0.1) {
+        this._hudTimer %= 0.1;
+        this._notifyHudUpdate();
+      }
     }
   }
 

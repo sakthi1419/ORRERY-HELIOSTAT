@@ -106,6 +106,7 @@ function createLevel(config) {
       state.failed = false;
       state.failReason = "";
       state.chargeSequenceIndex = 0;
+      state.chargeSequenceTotal = (config.chargeSequence || []).length;
       state.timeRemaining = typeof config.timeLimit === "number" ? config.timeLimit : null;
       state.integrity = typeof config.integrity === "number" ? config.integrity : 100;
       state.hazardFlash = 0;
@@ -901,6 +902,7 @@ export const LEVELS = [
     chargeRate: 0.72,
     decayRate: 0.3,
     timeLimit: 125,
+    chargeSequence: ["upperRail", "diagonalRail", "lowerRail", "orbitingNode"],
     updateHazards(dt, state) {
       for (const shutter of state.pillars.filter((pillar) => pillar.isHazard)) {
         shutter.phase = (shutter.phase || 0) + dt * shutter.speed;
@@ -913,7 +915,7 @@ export const LEVELS = [
       }
     },
     filterChargeTargets(state) {
-      const chargeOrder = ["upperRail", "diagonalRail", "lowerRail", "orbitingNode"];
+      const chargeOrder = config.chargeSequence;
       const nodeOrder = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
       const activeTarget = chargeOrder[state.chargeSequenceIndex];
       state.receptors.forEach((node, i) => {
@@ -921,7 +923,7 @@ export const LEVELS = [
       });
     },
     checkObjectives(state, engine) {
-      const chargeOrder = ["upperRail", "diagonalRail", "lowerRail", "orbitingNode"];
+      const chargeOrder = config.chargeSequence;
       const nodeOrder = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
       const target = chargeOrder[state.chargeSequenceIndex];
       const targetIndex = nodeOrder.indexOf(target);
@@ -932,7 +934,7 @@ export const LEVELS = [
       if (engine) engine.addScore(250 + (state.chargeSequenceIndex - 1) * 100);
     },
     checkCompletion(state, allCharged, engine) {
-      const victory = allCharged && state.chargeSequenceIndex === 4;
+      const victory = allCharged && state.chargeSequenceIndex === config.chargeSequence.length;
       if (!victory) return false;
       if (!state.finalBonusAwarded) {
         state.finalBonusAwarded = true;
