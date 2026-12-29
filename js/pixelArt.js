@@ -229,6 +229,49 @@ export function drawBeam(ctx, segments) {
   ctx.restore();
 }
 
+export function drawPlayer(ctx, player, elapsed, nearMirror = false) {
+  const { x, y, moving, facingX } = player;
+  const bob = moving ? Math.sin(elapsed * 14) * 2 : 0;
+  const sx = snap(x);
+  const sy = snap(y + bob);
+
+  // Ground shadow
+  drawPixelRect(ctx, x - 10, y + 10, 20, 6, "rgba(0, 0, 0, 0.45)");
+
+  // Boots
+  const stride = moving ? Math.sin(elapsed * 14) * 3 : 0;
+  drawPixelRect(ctx, sx - 6, sy + 6 + stride, 5, 6, "#1f2433");
+  drawPixelRect(ctx, sx + 1, sy + 6 - stride, 5, 6, "#1f2433");
+
+  // Observatory coat / tunic
+  drawPixelRect(ctx, sx - 8, sy - 6, 16, 14, "#2c4a75");
+  drawPixelRect(ctx, sx - 6, sy - 4, 12, 10, "#3e68a3");
+  // Brass belt
+  drawPixelRect(ctx, sx - 8, sy + 2, 16, 3, PALETTE.brassMid);
+  drawPixelRect(ctx, sx - 2, sy + 2, 4, 3, PALETTE.brassLight);
+
+  // Head & helmet
+  drawPixelRect(ctx, sx - 7, sy - 18, 14, 12, "#f0cfa0");
+  // Brass observatory cap
+  drawPixelRect(ctx, sx - 8, sy - 20, 16, 6, PALETTE.brassDark);
+  drawPixelRect(ctx, sx - 6, sy - 18, 12, 4, PALETTE.brassMid);
+
+  // Eyes / goggles oriented by facing direction
+  const eyeOffset = facingX < 0 ? -3 : 1;
+  drawPixelRect(ctx, sx + eyeOffset, sy - 13, 4, 4, "#53b8d9");
+  drawPixelRect(ctx, sx + eyeOffset + 1, sy - 12, 2, 2, "#e8fbff");
+
+  // Interaction prompt when near a mirror
+  if (nearMirror) {
+    drawPixelRect(ctx, sx - 12, sy - 38, 24, 14, "rgba(15, 23, 42, 0.9)");
+    drawPixelRect(ctx, sx - 12, sy - 38, 24, 2, PALETTE.glassLight);
+    ctx.fillStyle = PALETTE.glassLight;
+    ctx.font = "bold 10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("E", sx, sy - 28);
+  }
+}
+
 // Simple ray-casting step to trace the sun beam across mirrors, pillars, and receptors
 export function traceBeam(sun, mirrors, receptors, pillars, bounds) {
   const segments = [];

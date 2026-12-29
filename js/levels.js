@@ -6,11 +6,57 @@ import {
   drawReceptor,
   drawMirror,
   drawBeam,
+  drawPlayer,
   traceBeam,
   PALETTE,
 } from "./pixelArt.js";
 
 const PLAY_BOUNDS = { x: 60, y: 84, w: 680, h: 372 };
+const PLAYER_SPEED = 190;
+const INTERACT_RADIUS = 56;
+
+function updatePlayer(dt, state, engine) {
+  const { player, bounds, pillars, mirrors } = state;
+  const keys = engine ? engine.keys : new Set();
+
+  let vx = 0;
+  let vy = 0;
+  if (keys.has("KeyA") || keys.has("ArrowLeft")) vx -= 1;
+  if (keys.has("KeyD") || keys.has("ArrowRight")) vx += 1;
+  if (keys.has("KeyW") || keys.has("ArrowUp")) vy -= 1;
+  if (keys.has("KeyS") || keys.has("ArrowDown")) vy += 1;
+
+  const len = Math.hypot(vx, vy);
+  player.moving = len > 0;
+  if (len > 0) {
+    vx = (vx / len) * PLAYER_SPEED;
+    vy = (vy / len) * PLAYER_SPEED;
+    if (vx !== 0) player.facingX = Math.sign(vx);
+  }
+
+  const nextX = Math.max(bounds.x + 18, Math.min(bounds.x + bounds.w - 18, player.x + vx * dt));
+  const nextY = Math.max(bounds.y + 22, Math.min(bounds.y + bounds.h - 18, player.y + vy * dt));
+
+  const collides = (px, py) =>
+    pillars.some(
+      (p) => px + 10 > p.x && px - 10 < p.x + p.w && py + 10 > p.y && py - 8 < p.y + p.h
+    );
+
+  if (!collides(nextX, player.y)) player.x = nextX;
+  if (!collides(player.x, nextY)) player.y = nextY;
+
+  // Track nearest mirror for E / Space interaction
+  let nearestIdx = -1;
+  let nearestDist = INTERACT_RADIUS;
+  mirrors.forEach((m, i) => {
+    const d = Math.hypot(player.x - m.x, player.y - m.y);
+    if (d <= nearestDist) {
+      nearestDist = d;
+      nearestIdx = i;
+    }
+  });
+  state.nearestMirrorIndex = nearestIdx;
+}
 
 function createLevel(config) {
   return {
@@ -21,10 +67,18 @@ function createLevel(config) {
       state.mirrors = config.mirrors.map((m) => ({ ...m }));
       state.receptors = config.receptors.map((r) => ({ ...r, lit: false }));
       state.pillars = (config.pillars || []).map((p) => ({ ...p }));
+      state.player = {
+        x: config.playerStart ? config.playerStart.x : 110,
+        y: config.playerStart ? config.playerStart.y : 270,
+        facingX: 1,
+        moving: false,
+      };
+      state.nearestMirrorIndex = -1;
       state.beamSegments = [];
       state.completed = false;
     },
-    update(_dt, state) {
+    update(dt, state, engine) {
+      updatePlayer(dt, state, engine);
       state.beamSegments = traceBeam(
         state.sun,
         state.mirrors,
@@ -36,7 +90,19 @@ function createLevel(config) {
         state.receptors.length > 0 && state.receptors.every((r) => r.lit);
     },
     render(ctx, state, engine) {
-      const { width, height, elapsed, bounds, sun, mirrors, receptors, pillars, beamSegments } = state;
+      const {
+        width,
+        height,
+        elapsed,
+        bounds,
+        sun,
+        mirrors,
+        receptors,
+        pillars,
+        beamSegments,
+        player,
+        nearestMirrorIndex,
+      } = state;
 
       // 1. Twilight sky, stars & mountains
       drawBackground(ctx, width, height, elapsed);
@@ -55,22 +121,26 @@ function createLevel(config) {
 
       // 6. Interactive heliostat mirrors
       mirrors.forEach((m, i) => {
-        const hovered = engine && engine.pointer.hoveredMirrorIndex === i;
+        const hovered =
+          (engine && engine.pointer.hoveredMirrorIndex === i) || i === nearestMirrorIndex;
         drawMirror(ctx, m, hovered);
       });
 
       // 7. Central solar emitter
       drawSun(ctx, sun, elapsed);
 
-      // 8. Top HUD header inside the sky band
+      // 8. Controllable player avatar
+      drawPlayer(ctx, player, elapsed, nearestMirrorIndex !== -1);
+
+      // 9. Top HUD header inside the sky band
       ctx.fillStyle = PALETTE.brassLight;
       ctx.font = "bold 18px monospace";
       ctx.textAlign = "left";
       ctx.fillText(`LEVEL ${config.id}: ${config.name.toUpperCase()}`, 60, 38);
 
       ctx.fillStyle = PALETTE.muted;
-      ctx.font = "13px monospace";
-      ctx.fillText("Click mirrors to rotate 45° and energize the receptor.", 60, 60);
+      ctx.font = "12px monospace";
+      ctx.fillText("WASD/Arrows move · E/Space or Click/Right-Click/Wheel mirror · R reset · P pause", 60, 60);
 
       // Completion badge
       if (state.completed) {

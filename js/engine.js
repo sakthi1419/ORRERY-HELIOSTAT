@@ -19,6 +19,7 @@ export class GameEngine {
     this.currentLevelIndex = 0;
     this.levelState = {};
     this.pointer = { x: -1, y: -1, hoveredMirrorIndex: -1 };
+    this.keys = new Set();
 
     this.running = false;
     this.paused = false;
@@ -35,9 +36,17 @@ export class GameEngine {
     this._loop = this._loop.bind(this);
     this._handleMove = this._handleMove.bind(this);
     this._handleClick = this._handleClick.bind(this);
+    this._handleContextMenu = this._handleContextMenu.bind(this);
+    this._handleWheel = this._handleWheel.bind(this);
+    this._handleKeyDown = this._handleKeyDown.bind(this);
+    this._handleKeyUp = this._handleKeyUp.bind(this);
 
     this.canvas.addEventListener("mousemove", this._handleMove);
     this.canvas.addEventListener("click", this._handleClick);
+    this.canvas.addEventListener("contextmenu", this._handleContextMenu);
+    this.canvas.addEventListener("wheel", this._handleWheel, { passive: false });
+    window.addEventListener("keydown", this._handleKeyDown);
+    window.addEventListener("keyup", this._handleKeyUp);
   }
 
   _getCanvasPoint(e) {
@@ -48,13 +57,19 @@ export class GameEngine {
     };
   }
 
+  _rotateMirror(index, deltaDeg) {
+    const mirrors = this.levelState.mirrors || [];
+    if (index < 0 || index >= mirrors.length) return;
+    mirrors[index].angle = (mirrors[index].angle + deltaDeg + 360) % 360;
+  }
+
   _handleMove(e) {
     const pt = this._getCanvasPoint(e);
     this.pointer.x = pt.x;
     this.pointer.y = pt.y;
     const mirrors = this.levelState.mirrors || [];
     this.pointer.hoveredMirrorIndex = mirrors.findIndex(
-      (m) => Math.hypot(pt.x - m.x, pt.y - m.y) <= 22
+      (m) => Math.hypot(pt.x - m.x, pt.y - m.y) <= 24
     );
   }
 
@@ -62,10 +77,66 @@ export class GameEngine {
     if (this.paused) return;
     const pt = this._getCanvasPoint(e);
     const mirrors = this.levelState.mirrors || [];
-    const idx = mirrors.findIndex((m) => Math.hypot(pt.x - m.x, pt.y - m.y) <= 22);
+    const idx = mirrors.findIndex((m) => Math.hypot(pt.x - m.x, pt.y - m.y) <= 24);
     if (idx !== -1) {
-      mirrors[idx].angle = (mirrors[idx].angle + 45) % 360;
+      this._rotateMirror(idx, e.shiftKey ? -45 : 45);
     }
+  }
+
+  _handleContextMenu(e) {
+    e.preventDefault();
+    if (this.paused) return;
+    const pt = this._getCanvasPoint(e);
+    const mirrors = this.levelState.mirrors || [];
+    const idx = mirrors.findIndex((m) => Math.hypot(pt.x - m.x, pt.y - m.y) <= 24);
+    if (idx !== -1) {
+      this._rotateMirror(idx, -45);
+    }
+  }
+
+  _handleWheel(e) {
+    const mirrors = this.levelState.mirrors || [];
+    const idx = this.pointer.hoveredMirrorIndex;
+    if (idx !== -1 && mirrors[idx] && !this.paused) {
+      e.preventDefault();
+      this._rotateMirror(idx, e.deltaY > 0 ? 45 : -45);
+    }
+  }
+
+  _handleKeyDown(e) {
+    const code = e.code;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+      e.preventDefault();
+    }
+
+    this.keys.add(code);
+
+    if (code === "KeyP") {
+      this.togglePause();
+      return;
+    }
+    if (code === "KeyR") {
+      this.resetLevel();
+      return;
+    }
+    if (code === "BracketLeft" || code === "KeyB") {
+      this.prevLevel();
+      return;
+    }
+    if (code === "BracketRight" || code === "KeyN") {
+      this.nextLevel();
+      return;
+    }
+    if ((code === "KeyE" || code === "Space") && !this.paused) {
+      const idx = this.levelState.nearestMirrorIndex;
+      if (typeof idx === "number" && idx !== -1) {
+        this._rotateMirror(idx, e.shiftKey ? -45 : 45);
+      }
+    }
+  }
+
+  _handleKeyUp(e) {
+    this.keys.delete(e.code);
   }
 
   get currentLevel() {
