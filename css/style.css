@@ -83,6 +83,28 @@ body {
   line-height: 1.6;
 }
 
+.outcome-screen {
+  align-items: center;
+  text-align: center;
+}
+
+.outcome-screen[data-outcome="win"] h2 {
+  color: #6cf0a6;
+}
+
+.outcome-screen[data-outcome="loss"] h2 {
+  color: #ff7777;
+}
+
+.outcome-summary {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.outcome-actions {
+  width: min(100%, 340px);
+}
+
 .menu-actions {
   display: grid;
   width: min(100%, 300px);
@@ -207,6 +229,11 @@ body {
 .setting-row input[type="checkbox"] {
   width: 20px;
   height: 20px;
+  accent-color: var(--accent);
+}
+
+.setting-row input[type="range"] {
+  width: min(45%, 240px);
   accent-color: var(--accent);
 }
 

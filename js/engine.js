@@ -311,6 +311,7 @@ export class GameEngine {
     if (!this.paused) {
       this.update(dt);
     }
+    if (!this.running) return;
     this.render();
 
     this.rafId = requestAnimationFrame(this._loop);

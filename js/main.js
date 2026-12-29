@@ -29,8 +29,16 @@ const screens = {
   levels: document.getElementById("screen-levels"),
   howto: document.getElementById("screen-howto"),
   settings: document.getElementById("screen-settings"),
+  result: document.getElementById("screen-result"),
   game: document.getElementById("screen-game"),
 };
+const outcomeScreen = document.getElementById("screen-result");
+const outcomeEyebrow = document.getElementById("outcome-eyebrow");
+const outcomeTitle = document.getElementById("outcome-title");
+const outcomeDescription = document.getElementById("outcome-description");
+const outcomeSummary = document.getElementById("outcome-summary");
+const btnResultRetry = document.getElementById("btn-result-retry");
+const btnResultNext = document.getElementById("btn-result-next");
 
 const STORAGE_KEY = "orrery-heliostat-save-v1";
 const makeDefaultSave = () => ({
@@ -48,6 +56,7 @@ let previousLevel = 0;
 let previousHazardContact = false;
 let previousCompleted = false;
 let previousFailed = false;
+let resultShown = false;
 
 function showStorageError() {
   storageError = "Local save unavailable";
@@ -85,6 +94,12 @@ function readSaveData() {
       settings: {
         gameSpeed: settings.gameSpeed === 0.75 ? 0.75 : 1,
         highContrast: settings.highContrast === true,
+        musicVolume: Number.isFinite(settings.musicVolume)
+          ? Math.max(0, Math.min(1, settings.musicVolume))
+          : 0.35,
+        sfxVolume: Number.isFinite(settings.sfxVolume)
+          ? Math.max(0, Math.min(1, settings.sfxVolume))
+          : 0.65,
       },
     };
   } catch (error) {
@@ -145,13 +160,46 @@ function renderLevelSelection() {
     `Unlocked ${engine.unlockedLevelIndex + 1} / ${LEVELS.length} · Best level score ${topScore}`;
 }
 
-function startGame(levelIndex = engine.currentLevelIndex) {
+function startGame(levelIndex = engine.currentLevelIndex, restart = false) {
   if (levelIndex > engine.unlockedLevelIndex) return;
-  if (levelIndex !== engine.currentLevelIndex || !engine.levelState.width) {
+  resultShown = false;
+  if (restart || levelIndex !== engine.currentLevelIndex || !engine.levelState.width) {
     engine.loadLevel(levelIndex);
   }
   showScreen("game");
+  startAudio();
+  playSound("playStart");
   engine.start();
+}
+
+function showResult(hud) {
+  if (resultShown) return;
+  resultShown = true;
+  engine.stop();
+
+  const won = hud.completed;
+  const finalVictory = hud.finalVictory;
+  outcomeScreen.dataset.outcome = won ? "win" : "loss";
+  outcomeEyebrow.textContent = finalVictory
+    ? "Final observatory complete"
+    : won
+    ? "Level clear"
+    : "Attempt ended";
+  outcomeTitle.textContent = finalVictory
+    ? "The Grand Orrery Is Aligned"
+    : won
+    ? `${LEVELS[hud.level - 1].name} Complete`
+    : "Observatory Lost";
+  outcomeDescription.textContent = won
+    ? finalVictory
+      ? "Every collector is locked in sequence. The observatory is yours."
+      : "All collector objectives are charged. The next level is unlocked."
+    : hud.failReason || "The run ended before the objectives were secured.";
+  outcomeSummary.textContent =
+    `Level score ${hud.levelScore} · Total score ${hud.score} · Integrity ${Math.ceil(hud.integrity || 0)}%`;
+  btnResultRetry.textContent = won ? "Replay level" : "Instant restart";
+  btnResultNext.hidden = !won || finalVictory || hud.level >= LEVELS.length;
+  showScreen("result");
 }
 
 function returnToMenu() {
@@ -163,9 +211,35 @@ function returnToMenu() {
 function applySettings() {
   saveData.settings.gameSpeed = Number(gameSpeedSelect.value) === 0.75 ? 0.75 : 1;
   saveData.settings.highContrast = highContrastToggle.checked;
+  saveData.settings.musicVolume = Number(musicVolumeSlider.value);
+  saveData.settings.sfxVolume = Number(sfxVolumeSlider.value);
   engine.gameSpeed = saveData.settings.gameSpeed;
+  audio.setMusicVolume(saveData.settings.musicVolume);
+  audio.setSfxVolume(saveData.settings.sfxVolume);
   document.body.classList.toggle("high-contrast", saveData.settings.highContrast);
   writeSaveData();
+}
+
+function reportAudioError(error) {
+  audioError = error instanceof Error ? error.message : "Audio is unavailable.";
+  audioStatus.textContent = audioError;
+}
+
+function startAudio() {
+  audio.startMusic()
+    .then(() => {
+      if (!audioError) audioStatus.textContent = "Ambient music is playing.";
+    })
+    .catch(reportAudioError);
+}
+
+function playSound(method) {
+  if (audioError) return;
+  try {
+    audio[method]();
+  } catch (error) {
+    reportAudioError(error);
+  }
 }
 
 saveData = readSaveData();
@@ -174,7 +248,13 @@ storageStatus.textContent = storageError
   : "Progress is stored locally in this browser.";
 gameSpeedSelect.value = String(saveData.settings.gameSpeed);
 highContrastToggle.checked = saveData.settings.highContrast;
+musicVolumeSlider.value = String(saveData.settings.musicVolume);
+sfxVolumeSlider.value = String(saveData.settings.sfxVolume);
 document.body.classList.toggle("high-contrast", saveData.settings.highContrast);
+const audio = new AudioDirector({
+  musicVolume: saveData.settings.musicVolume,
+  sfxVolume: saveData.settings.sfxVolume,
+});
 
 engine = new GameEngine(canvas, LEVELS, {
   initialUnlockedLevelIndex: saveData.unlockedLevelIndex,
@@ -184,6 +264,12 @@ engine = new GameEngine(canvas, LEVELS, {
     levelName.textContent = `${level.name} — ${level.description}`;
     btnPrev.disabled = index === 0;
     btnNext.disabled = index >= unlockedIndex || index + 1 >= total;
+    previousLevel = index + 1;
+    previousChargedCount = 0;
+    previousHazardContact = false;
+    previousCompleted = false;
+    previousFailed = false;
+    resultShown = false;
 
     if (unlockedIndex > saveData.unlockedLevelIndex) {
       saveData.unlockedLevelIndex = unlockedIndex;
@@ -193,6 +279,9 @@ engine = new GameEngine(canvas, LEVELS, {
   },
   onScoreChange(score) {
     scoreLabel.textContent = `Score: ${score}`;
+  },
+  onMirrorRotate() {
+    playSound("playMirror");
   },
   onHudUpdate(hud) {
     levelLabel.textContent = `Level ${hud.level} / ${hud.totalLevels}`;
@@ -236,13 +325,30 @@ engine = new GameEngine(canvas, LEVELS, {
     } else if (hud.hazardActive) {
       warning = "Hazard active";
       warningState = "warning";
-    } else if (storageError) {
-      warning = storageError;
+    } else if (storageError || audioError) {
+      warning = storageError || audioError;
       warningState = "warning";
     }
 
     warningLabel.textContent = warning;
     warningLabel.dataset.state = warningState;
+
+    if (hud.level !== previousLevel) {
+      previousLevel = hud.level;
+      previousChargedCount = 0;
+      previousHazardContact = false;
+      previousCompleted = false;
+      previousFailed = false;
+    }
+    if (hud.chargedCount > previousChargedCount) playSound("playCharge");
+    const hazardContact = hud.hazardFlash > 0.05;
+    if (hazardContact && !previousHazardContact) playSound("playHazard");
+    if (hud.completed && !previousCompleted) playSound("playVictory");
+    if (hud.failed && !previousFailed) playSound("playFailure");
+    previousChargedCount = hud.chargedCount;
+    previousHazardContact = hazardContact;
+    previousCompleted = hud.completed;
+    previousFailed = hud.failed;
 
     if (hud.completed) {
       const key = hud.level;
@@ -252,6 +358,7 @@ engine = new GameEngine(canvas, LEVELS, {
         renderLevelSelection();
       }
     }
+    if (hud.completed || hud.failed) showResult(hud);
   },
   onFpsUpdate(fps) {
     fpsCounter.textContent = `FPS: ${fps}`;
@@ -277,8 +384,16 @@ btnNext.addEventListener("click", () => engine.nextLevel());
 btnPause.addEventListener("click", () => engine.togglePause());
 btnReset.addEventListener("click", () => engine.resetLevel());
 btnMenu.addEventListener("click", returnToMenu);
+btnResultRetry.addEventListener("click", () => startGame(engine.currentLevelIndex, true));
+btnResultNext.addEventListener("click", () => startGame(engine.currentLevelIndex + 1, true));
+document.getElementById("btn-result-menu").addEventListener("click", () => {
+  showScreen("home");
+  renderLevelSelection();
+});
 gameSpeedSelect.addEventListener("change", applySettings);
 highContrastToggle.addEventListener("change", applySettings);
+musicVolumeSlider.addEventListener("input", applySettings);
+sfxVolumeSlider.addEventListener("input", applySettings);
 document.getElementById("btn-clear-progress").addEventListener("click", () => {
   if (!window.confirm("Clear unlocked levels and all saved best scores?")) return;
   saveData = makeDefaultSave();
