@@ -107,6 +107,7 @@ export function updateInterlockedGears(gears, connections, mirrors) {
   if (driverIndex === -1) return;
 
   const driver = gears[driverIndex];
+  if (!mirrors[driver.driverMirrorIndex]) return;
   const inputAngle = mirrors[driver.driverMirrorIndex].angle;
   const delta = ((inputAngle - driver.inputAngle + 540) % 360) - 180;
   driver.inputAngle = inputAngle;
