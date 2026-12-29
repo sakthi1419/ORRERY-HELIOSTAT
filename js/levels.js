@@ -105,6 +105,7 @@ function createLevel(config) {
       state.completed = false;
       state.failed = false;
       state.failReason = "";
+      state.chargeSequenceIndex = 0;
       state.timeRemaining = typeof config.timeLimit === "number" ? config.timeLimit : null;
       state.integrity = typeof config.integrity === "number" ? config.integrity : 100;
       state.hazardFlash = 0;
@@ -164,12 +165,20 @@ function createLevel(config) {
         state.pillars,
         state.bounds
       );
-      const justCompleted = !state.completed && updateChargedNodes(
+      if (typeof config.filterChargeTargets === "function") {
+        config.filterChargeTargets(state);
+      }
+
+      const allCharged = updateChargedNodes(
         state.receptors,
         dt,
         config.chargeRate || 0.55,
         config.decayRate || 0.14
       );
+      const objectivesComplete = typeof config.checkCompletion === "function"
+        ? config.checkCompletion(state, allCharged, engine)
+        : allCharged;
+      const justCompleted = !state.completed && objectivesComplete;
       if (justCompleted) {
         state.completed = true;
         if (engine && !engine.awardedLevels.has(config.id)) {
@@ -903,15 +912,34 @@ export const LEVELS = [
         }
       }
     },
-    checkObjectives(state, engine) {
-      const labels = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
+    filterChargeTargets(state) {
+      const chargeOrder = ["upperRail", "diagonalRail", "lowerRail", "orbitingNode"];
+      const nodeOrder = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
+      const activeTarget = chargeOrder[state.chargeSequenceIndex];
       state.receptors.forEach((node, i) => {
-        const objective = labels[i];
-        if (node.charged && !state.objectives[objective]) {
-          state.objectives[objective] = true;
-          if (engine) engine.addScore(250);
-        }
+        if (nodeOrder[i] !== activeTarget) node.lit = false;
       });
+    },
+    checkObjectives(state, engine) {
+      const chargeOrder = ["upperRail", "diagonalRail", "lowerRail", "orbitingNode"];
+      const nodeOrder = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
+      const target = chargeOrder[state.chargeSequenceIndex];
+      const targetIndex = nodeOrder.indexOf(target);
+      if (targetIndex === -1 || !state.receptors[targetIndex].charged) return;
+
+      state.objectives[target] = true;
+      state.chargeSequenceIndex++;
+      if (engine) engine.addScore(250 + (state.chargeSequenceIndex - 1) * 100);
+    },
+    checkCompletion(state, allCharged, engine) {
+      const victory = allCharged && state.chargeSequenceIndex === 4;
+      if (!victory) return false;
+      if (!state.finalBonusAwarded) {
+        state.finalBonusAwarded = true;
+        state.finalVictory = true;
+        if (engine) engine.addScore(state.integrity >= 35 ? 1000 : 400);
+      }
+      return true;
     },
     renderOverlay(ctx, state) {
       const outputGear = state.gears[2];
@@ -938,7 +966,7 @@ export const LEVELS = [
       ctx.font = "10px monospace";
       ctx.fillText("Drive mirror: +45° per route", 82, 134);
       ctx.fillText(`OUTPUT ${Math.round(angle)}° · ${route ? route[1] : "BETWEEN RAILS"}`, 82, 154);
-      ctx.fillText("All nodes lock only when fully charged", 82, 170);
+      ctx.fillText(`CHARGE ORDER ${Math.min(state.chargeSequenceIndex + 1, 4)}/4`, 82, 170);
 
       const objectives = [
         ["upperRail", "Upper rail"],
@@ -964,9 +992,9 @@ export const LEVELS = [
       ctx.textAlign = "center";
       ctx.font = "bold 10px monospace";
       ctx.fillText(
-        state.completed
+        state.finalVictory
           ? "GRAND ORRERY MASTERED — ALL FOUR NODES LOCKED"
-          : "Time the arm sweep and twin shutters; unlit charge drains away.",
+          : "Charge upper → diagonal → lower → orbit; shutters interrupt beams.",
         514,
         432
       );
