@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orrey Heliostat</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="hud">
+      <div class="hud-title">
+        <h1>Orrey Heliostat</h1>
+        <span id="level-label" class="badge">Level 1 / 5</span>
+      </div>
+      <div class="hud-controls">
+        <button id="btn-prev" type="button">Prev</button>
+        <button id="btn-next" type="button">Next</button>
+        <button id="btn-pause" type="button">Pause</button>
+        <button id="btn-reset" type="button">Reset</button>
+      </div>
+    </header>
+
+    <div class="canvas-wrapper">
+      <canvas id="game-canvas" width="800" height="500" aria-label="Orrey Heliostat Game Canvas"></canvas>
+    </div>
+
+    <footer class="status-bar">
+      <span id="level-name">Level 1</span>
+      <span id="fps-counter">FPS: 0</span>
+    </footer>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

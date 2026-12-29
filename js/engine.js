@@ -1,0 +1,160 @@
+export class GameEngine {
+  /**
+   * @param {HTMLCanvasElement} canvas
+   * @param {Array} levels
+   * @param {Object} [callbacks]
+   */
+  constructor(canvas, levels = [], callbacks = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.width = 800;
+    this.height = 500;
+
+    // Ensure logical canvas resolution is 800x500
+    this.canvas.width = this.width;
+    this.canvas.height = this.height;
+
+    this.levels = levels;
+    this.currentLevelIndex = 0;
+    this.levelState = {};
+
+    this.running = false;
+    this.paused = false;
+    this.rafId = null;
+    this.lastTime = 0;
+    this.fps = 0;
+    this._fpsTimer = 0;
+    this._fpsFrames = 0;
+
+    this.onLevelChange = callbacks.onLevelChange || null;
+    this.onFpsUpdate = callbacks.onFpsUpdate || null;
+    this.onPauseChange = callbacks.onPauseChange || null;
+
+    this._loop = this._loop.bind(this);
+  }
+
+  get currentLevel() {
+    return this.levels[this.currentLevelIndex] || null;
+  }
+
+  loadLevel(index) {
+    if (!this.levels.length) return;
+    const clamped = ((index % this.levels.length) + this.levels.length) % this.levels.length;
+    this.currentLevelIndex = clamped;
+    this.levelState = {
+      width: this.width,
+      height: this.height,
+      elapsed: 0,
+      completed: false,
+    };
+
+    if (this.currentLevel && typeof this.currentLevel.init === "function") {
+      this.currentLevel.init(this.levelState);
+    }
+
+    if (this.onLevelChange) {
+      this.onLevelChange(this.currentLevel, this.currentLevelIndex, this.levels.length);
+    }
+  }
+
+  nextLevel() {
+    this.loadLevel(this.currentLevelIndex + 1);
+  }
+
+  prevLevel() {
+    this.loadLevel(this.currentLevelIndex - 1);
+  }
+
+  resetLevel() {
+    this.loadLevel(this.currentLevelIndex);
+  }
+
+  start() {
+    if (this.running) return;
+    if (!this.currentLevel && this.levels.length) {
+      this.loadLevel(0);
+    } else if (!this.levelState.width) {
+      this.loadLevel(this.currentLevelIndex);
+    }
+
+    this.running = true;
+    this.paused = false;
+    this.lastTime = performance.now();
+    this.rafId = requestAnimationFrame(this._loop);
+  }
+
+  stop() {
+    this.running = false;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  togglePause() {
+    this.paused = !this.paused;
+    if (!this.paused) {
+      this.lastTime = performance.now();
+    }
+    if (this.onPauseChange) {
+      this.onPauseChange(this.paused);
+    }
+  }
+
+  _loop(now) {
+    if (!this.running) return;
+
+    const rawDt = (now - this.lastTime) / 1000;
+    this.lastTime = now;
+    // Clamp delta time to avoid huge jumps when switching tabs
+    const dt = Math.min(rawDt, 0.05);
+
+    this._fpsTimer += rawDt;
+    this._fpsFrames += 1;
+    if (this._fpsTimer >= 0.5) {
+      this.fps = Math.round(this._fpsFrames / this._fpsTimer);
+      this._fpsTimer = 0;
+      this._fpsFrames = 0;
+      if (this.onFpsUpdate) {
+        this.onFpsUpdate(this.fps);
+      }
+    }
+
+    if (!this.paused) {
+      this.update(dt);
+    }
+    this.render();
+
+    this.rafId = requestAnimationFrame(this._loop);
+  }
+
+  update(dt) {
+    this.levelState.elapsed += dt;
+    const level = this.currentLevel;
+    if (level && typeof level.update === "function") {
+      level.update(dt, this.levelState, this);
+    }
+  }
+
+  render() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.width, this.height);
+
+    const level = this.currentLevel;
+    if (level && typeof level.render === "function") {
+      level.render(ctx, this.levelState, this);
+    }
+
+    if (this.paused) {
+      ctx.save();
+      ctx.fillStyle = "rgba(7, 11, 23, 0.6)";
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.fillStyle = "#f4b942";
+      ctx.font = "bold 28px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("PAUSED", this.width / 2, this.height / 2);
+      ctx.restore();
+    }
+  }
+}
