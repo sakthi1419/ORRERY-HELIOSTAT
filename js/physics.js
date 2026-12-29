@@ -5,14 +5,84 @@ export function checkCircleRectCollision(cx, cy, r, rect) {
   const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
   const dx = cx - closestX;
   const dy = cy - closestY;
-  return dx * dx + dy * dy < r * r;
+  return dx * dx + dy * dy <= r * r;
 }
 
 export function checkCircleCircleCollision(ax, ay, ar, bx, by, br) {
   const dx = ax - bx;
   const dy = ay - by;
   const minDist = ar + br;
-  return dx * dx + dy * dy < minDist * minDist;
+  return dx * dx + dy * dy <= minDist * minDist;
+}
+
+function distanceToRectSquared(x, y, rect) {
+  const closestX = Math.max(rect.x, Math.min(x, rect.x + rect.w));
+  const closestY = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+  const dx = x - closestX;
+  const dy = y - closestY;
+  return dx * dx + dy * dy;
+}
+
+function signedDistanceToRect(x, y, rect) {
+  const outsideDistance = Math.sqrt(distanceToRectSquared(x, y, rect));
+  if (outsideDistance > 0) return outsideDistance;
+  return -Math.min(
+    x - rect.x,
+    rect.x + rect.w - x,
+    y - rect.y,
+    rect.y + rect.h - y
+  );
+}
+
+function sweptCircleRectTime(x1, y1, x2, y2, radius, rect) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const startDistance = distanceToRectSquared(x1, y1, rect);
+  if (startDistance <= radius * radius) return 0;
+  if (dx === 0 && dy === 0) return null;
+
+  // Distance to a rectangle along a segment is convex, so find its minimum
+  // before bisecting the first point of contact.
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 28; i++) {
+    const third = (high - low) / 3;
+    const t1 = low + third;
+    const t2 = high - third;
+    if (distanceToRectSquared(x1 + dx * t1, y1 + dy * t1, rect)
+      <= distanceToRectSquared(x1 + dx * t2, y1 + dy * t2, rect)) {
+      high = t2;
+    } else {
+      low = t1;
+    }
+  }
+
+  const closestTime = (low + high) / 2;
+  if (distanceToRectSquared(x1 + dx * closestTime, y1 + dy * closestTime, rect)
+    > radius * radius) {
+    return null;
+  }
+
+  low = 0;
+  high = closestTime;
+  for (let i = 0; i < 24; i++) {
+    const mid = (low + high) / 2;
+    if (distanceToRectSquared(x1 + dx * mid, y1 + dy * mid, rect)
+      <= radius * radius) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+  return high;
+}
+
+/**
+ * Detects a circle crossing a rectangle during a frame, including corner hits.
+ * The rectangle may be expressed in relative coordinates to test moving hazards.
+ */
+export function sweptCircleRectCollision(x1, y1, x2, y2, radius, rect) {
+  return sweptCircleRectTime(x1, y1, x2, y2, radius, rect) !== null;
 }
 
 export function clampToBounds(x, y, radius, bounds) {
@@ -40,9 +110,81 @@ export function resolvePlayerCollisions(player, nextX, nextY, state) {
     return false;
   };
 
+  const canEscapeOverlap = (fromX, fromY, toX, toY) => {
+    let overlapping = false;
+    for (const pillar of pillars) {
+      const startDistance = signedDistanceToRect(fromX, fromY, pillar);
+      if (startDistance <= radius) {
+        if (signedDistanceToRect(toX, toY, pillar) < startDistance) return false;
+        overlapping = true;
+      }
+    }
+
+    if (sun && checkCircleCircleCollision(fromX, fromY, radius, sun.x, sun.y, 18)) {
+      const startDistance = Math.hypot(fromX - sun.x, fromY - sun.y);
+      const endDistance = Math.hypot(toX - sun.x, toY - sun.y);
+      if (endDistance < startDistance) return false;
+      overlapping = true;
+    }
+    return overlapping;
+  };
+
   const clamped = clampToBounds(nextX, nextY, radius, bounds);
-  if (!isBlocked(clamped.x, player.y)) player.x = clamped.x;
-  if (!isBlocked(player.x, clamped.y)) player.y = clamped.y;
+  const moveAxis = (targetX, targetY) => {
+    const startX = player.x;
+    const startY = player.y;
+    const dx = targetX - player.x;
+    const dy = targetY - player.y;
+    if (dx === 0 && dy === 0) return;
+
+    let firstHit = null;
+    for (const pillar of pillars) {
+      const hit = sweptCircleRectTime(player.x, player.y, targetX, targetY, radius, pillar);
+      if (hit !== null && (firstHit === null || hit < firstHit)) firstHit = hit;
+    }
+
+    if (sun) {
+      const combinedRadius = radius + 18;
+      const sx = player.x - sun.x;
+      const sy = player.y - sun.y;
+      const a = dx * dx + dy * dy;
+      const b = 2 * (sx * dx + sy * dy);
+      const c = sx * sx + sy * sy - combinedRadius * combinedRadius;
+      let sunHit = null;
+      if (c <= 0) {
+        const endDistance = (targetX - sun.x) ** 2 + (targetY - sun.y) ** 2;
+        if (endDistance < sx * sx + sy * sy) sunHit = 0;
+      } else {
+        const discriminant = b * b - 4 * a * c;
+        if (discriminant >= 0) {
+          const hit = (-b - Math.sqrt(discriminant)) / (2 * a);
+          if (hit >= 0 && hit <= 1) sunHit = hit;
+        }
+      }
+      if (sunHit !== null && (firstHit === null || sunHit < firstHit)) firstHit = sunHit;
+    }
+
+    if (firstHit === null) {
+      player.x = targetX;
+      player.y = targetY;
+      return;
+    }
+
+    // Let a player escape an overlap caused by a moving obstacle, but do not
+    // allow movement that pushes them farther into it.
+    if (isBlocked(startX, startY) && canEscapeOverlap(startX, startY, targetX, targetY)) {
+      player.x = targetX;
+      player.y = targetY;
+      return;
+    }
+
+    const safeTime = Math.max(0, firstHit - 1e-4);
+    player.x += dx * safeTime;
+    player.y += dy * safeTime;
+  };
+
+  moveAxis(clamped.x, player.y);
+  moveAxis(player.x, clamped.y);
 
   // Report whether the player is currently touching any solid object
   player.colliding = isBlocked(player.x + 1, player.y) || isBlocked(player.x - 1, player.y)

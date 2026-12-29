@@ -19,6 +19,7 @@ import {
 } from "./mechanics.js";
 import {
   resolvePlayerCollisions,
+  sweptCircleRectCollision,
   updateGameplayStates,
 } from "./physics.js";
 
@@ -85,6 +86,7 @@ function createLevel(config) {
       state.player = {
         x: config.playerStart ? config.playerStart.x : 110,
         y: config.playerStart ? config.playerStart.y : 270,
+        radius: 12,
         facingX: 1,
         moving: false,
       };
@@ -109,6 +111,11 @@ function createLevel(config) {
         state.hazardFlash = Math.max(0, state.hazardFlash - dt * 3);
       }
 
+      const previousPlayer = { x: state.player.x, y: state.player.y };
+      const previousHazards = state.pillars
+        .filter((pillar) => pillar.isHazard)
+        .map((hazard) => ({ hazard, x: hazard.x, y: hazard.y }));
+
       // Optional level-specific hazard updates (e.g., moving eclipse shutters)
       if (typeof config.updateHazards === "function") {
         config.updateHazards(dt, state);
@@ -117,6 +124,27 @@ function createLevel(config) {
       updateOrreryArms(state.arms, dt, state);
       updateCollectors(state.receptors, dt);
       updatePlayer(dt, state, engine);
+
+      for (const previous of previousHazards) {
+        const hazard = previous.hazard;
+        const touching = sweptCircleRectCollision(
+          previousPlayer.x - previous.x,
+          previousPlayer.y - previous.y,
+          state.player.x - hazard.x,
+          state.player.y - hazard.y,
+          state.player.radius,
+          { x: 0, y: 0, w: hazard.w, h: hazard.h }
+        );
+        if (touching && !state.completed) {
+          state.hazardFlash = 1;
+          state.integrity = Math.max(0, state.integrity - dt * (hazard.damagePerSecond || 38));
+          if (state.integrity === 0) {
+            state.failed = true;
+            state.failReason = hazard.failReason || "SHUTTER CONTACT — INTEGRITY LOST";
+          }
+        }
+      }
+
       state.beamSegments = traceBeam(
         state.sun,
         state.mirrors,
@@ -402,23 +430,6 @@ export const LEVELS = [
       // Smoothly patrol vertically across the upper and lower beam lanes
       const wave = 0.5 - 0.5 * Math.cos(shutter.phase);
       shutter.y = 112 + wave * 240;
-
-      // Fair player contact feedback (gentle integrity drain while touching shutter)
-      const p = state.player;
-      const touching =
-        p &&
-        p.x + 14 > shutter.x &&
-        p.x - 14 < shutter.x + shutter.w &&
-        p.y + 14 > shutter.y &&
-        p.y - 14 < shutter.y + shutter.h;
-      if (touching && !state.completed) {
-        state.hazardFlash = 1;
-        state.integrity = Math.max(0, state.integrity - dt * 38);
-        if (state.integrity === 0) {
-          state.failed = true;
-          state.failReason = "SHUTTER CONTACT — INTEGRITY LOST";
-        }
-      }
     },
     checkObjectives(state, engine) {
       const [upper, lower] = state.receptors;
