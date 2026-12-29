@@ -91,8 +91,18 @@ function createLevel(config) {
       state.nearestMirrorIndex = -1;
       state.beamSegments = [];
       state.completed = false;
+      state.failed = false;
+      state.failReason = "";
+      state.timeRemaining = typeof config.timeLimit === "number" ? config.timeLimit : null;
+      state.objectives = {
+        aligned: false,
+        illuminated: false,
+        charged: false,
+      };
     },
     update(dt, state, engine) {
+      if (state.failed) return;
+
       updateOrreryArms(state.arms, dt, state);
       updateCollectors(state.receptors, dt);
       updatePlayer(dt, state, engine);
@@ -103,12 +113,36 @@ function createLevel(config) {
         state.pillars,
         state.bounds
       );
-      state.completed = updateChargedNodes(
+      const justCompleted = !state.completed && updateChargedNodes(
         state.receptors,
         dt,
         config.chargeRate || 0.55,
         config.decayRate || 0.14
       );
+      if (justCompleted) {
+        state.completed = true;
+        if (engine && !engine.awardedLevels.has(config.id)) {
+          engine.awardedLevels.add(config.id);
+          const timeBonus = state.timeRemaining ? Math.round(state.timeRemaining * 5) : 0;
+          engine.addScore(500 + timeBonus);
+          engine.unlockNextLevel();
+        }
+      }
+
+      // Per-level timer & lose condition
+      if (!state.completed && state.timeRemaining !== null) {
+        state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+        if (state.timeRemaining === 0) {
+          state.failed = true;
+          state.failReason = "TIME EXPIRED";
+        }
+      }
+
+      // Optional objective checks & bonus score rewards
+      if (typeof config.checkObjectives === "function") {
+        config.checkObjectives(state, engine);
+      }
+
       updateGameplayStates(state, dt);
     },
     render(ctx, state, engine) {
@@ -174,18 +208,44 @@ function createLevel(config) {
       ctx.font = "12px monospace";
       ctx.fillText("WASD/Arrows move · E/Space or Click/Right-Click/Wheel mirror · R reset · P pause", 60, 60);
 
+      // Lose overlay if timer expired
+      if (state.failed) {
+        ctx.fillStyle = "rgba(11, 16, 32, 0.78)";
+        ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+        ctx.fillStyle = "#ff6b6b";
+        ctx.font = "bold 28px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(state.failReason || "LEVEL FAILED", width / 2, bounds.y + bounds.h / 2 - 12);
+        ctx.fillStyle = PALETTE.text;
+        ctx.font = "14px monospace";
+        ctx.fillText("Press R or click Reset to try again.", width / 2, bounds.y + bounds.h / 2 + 20);
+      }
+
       // Charged node counter & completion badge
       const chargedCount = receptors.filter((r) => r.charged).length;
       ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
       ctx.fillRect(width - 250, 22, 190, 38);
-      ctx.strokeStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassMid;
+      ctx.strokeStyle = state.failed
+        ? "#ff6b6b"
+        : state.completed
+        ? PALETTE.receptorOn
+        : PALETTE.brassMid;
       ctx.lineWidth = 2;
       ctx.strokeRect(width - 250, 22, 190, 38);
-      ctx.fillStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassLight;
+      ctx.fillStyle = state.failed
+        ? "#ff6b6b"
+        : state.completed
+        ? PALETTE.receptorOn
+        : PALETTE.brassLight;
       ctx.font = "bold 14px monospace";
       ctx.textAlign = "center";
+      const timeText = state.timeRemaining !== null ? ` · ${Math.ceil(state.timeRemaining)}s` : "";
       ctx.fillText(
-        state.completed ? "ARRAY CHARGED!" : `NODES: ${chargedCount} / ${receptors.length}`,
+        state.failed
+          ? "TIME UP"
+          : state.completed
+          ? "LEVEL COMPLETE!"
+          : `NODES: ${chargedCount}/${receptors.length}${timeText}`,
         width - 155,
         46
       );
@@ -212,6 +272,23 @@ export const LEVELS = [
     pillars: [],
     chargeRate: 0.85,
     decayRate: 0.05,
+    timeLimit: 90,
+    checkObjectives(state, engine) {
+      const m = state.mirrors[0];
+      const r = state.receptors[0];
+      if (!m || !r) return;
+      if (!state.objectives.aligned && (m.angle === 135 || m.angle === 315)) {
+        state.objectives.aligned = true;
+        if (engine) engine.addScore(100);
+      }
+      if (!state.objectives.illuminated && r.lit) {
+        state.objectives.illuminated = true;
+        if (engine) engine.addScore(150);
+      }
+      if (!state.objectives.charged && r.charged) {
+        state.objectives.charged = true;
+      }
+    },
     renderOverlay(ctx, state) {
       const m = state.mirrors[0];
       const r = state.receptors[0];
@@ -230,10 +307,29 @@ export const LEVELS = [
         ctx.restore();
       }
 
+      // Objective checklist panel inside top-left corner of the terrace
+      const obj = state.objectives;
+      const items = [
+        [obj.aligned, "Align mirror to 135° (+100)"],
+        [obj.illuminated, "Hit moving collector (+150)"],
+        [obj.charged, "Charge to 100% (+500 + time)"],
+      ];
+      ctx.fillStyle = "rgba(11, 16, 32, 0.8)";
+      ctx.fillRect(72, 96, 232, 68);
+      ctx.strokeStyle = PALETTE.brassDark;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(72, 96, 232, 68);
+      ctx.font = "11px monospace";
+      ctx.textAlign = "left";
+      items.forEach(([done, label], i) => {
+        ctx.fillStyle = done ? PALETTE.receptorOn : PALETTE.muted;
+        ctx.fillText(`${done ? "[x]" : "[ ]"} ${label}`, 82, 114 + i * 18);
+      });
+
       // Guided step prompt at the bottom of the terrace
       let tip = "";
       if (state.completed) {
-        tip = "Well done! Press N or click Next to continue to Level 2.";
+        tip = "Level 1 Complete — Level 2 Unlocked! Press N or click Next.";
       } else if (r.lit) {
         tip = "Step 3/3: Beam locked! Hold steady while the collector charges.";
       } else if (m.angle === 135 || m.angle === 315) {

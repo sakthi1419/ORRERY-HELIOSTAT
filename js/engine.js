@@ -19,6 +19,9 @@ export class GameEngine {
 
     this.levels = levels;
     this.currentLevelIndex = 0;
+    this.unlockedLevelIndex = 0;
+    this.score = 0;
+    this.awardedLevels = new Set();
     this.levelState = {};
     this.pointer = { x: -1, y: -1, hoveredMirrorIndex: -1 };
     this.keys = new Set();
@@ -34,6 +37,7 @@ export class GameEngine {
     this.onLevelChange = callbacks.onLevelChange || null;
     this.onFpsUpdate = callbacks.onFpsUpdate || null;
     this.onPauseChange = callbacks.onPauseChange || null;
+    this.onScoreChange = callbacks.onScoreChange || null;
 
     this._loop = this._loop.bind(this);
     this._handleMove = this._handleMove.bind(this);
@@ -153,15 +157,36 @@ export class GameEngine {
     return this.levels[this.currentLevelIndex] || null;
   }
 
-  loadLevel(index) {
+  addScore(points) {
+    if (!points) return;
+    this.score += points;
+    if (this.onScoreChange) {
+      this.onScoreChange(this.score);
+    }
+  }
+
+  unlockNextLevel() {
+    if (this.currentLevelIndex + 1 < this.levels.length) {
+      this.unlockedLevelIndex = Math.max(this.unlockedLevelIndex, this.currentLevelIndex + 1);
+      if (this.onLevelChange) {
+        this.onLevelChange(this.currentLevel, this.currentLevelIndex, this.levels.length, this.unlockedLevelIndex);
+      }
+    }
+  }
+
+  loadLevel(index, force = false) {
     if (!this.levels.length) return;
     const clamped = ((index % this.levels.length) + this.levels.length) % this.levels.length;
+    if (!force && clamped > this.unlockedLevelIndex) return;
+
     this.currentLevelIndex = clamped;
     this.levelState = {
       width: this.width,
       height: this.height,
       elapsed: 0,
       completed: false,
+      failed: false,
+      failReason: "",
     };
 
     if (this.currentLevel && typeof this.currentLevel.init === "function") {
@@ -169,7 +194,7 @@ export class GameEngine {
     }
 
     if (this.onLevelChange) {
-      this.onLevelChange(this.currentLevel, this.currentLevelIndex, this.levels.length);
+      this.onLevelChange(this.currentLevel, this.currentLevelIndex, this.levels.length, this.unlockedLevelIndex);
     }
   }
 
