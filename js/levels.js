@@ -506,8 +506,8 @@ export const LEVELS = [
   }),
   createLevel({
     id: 3,
-    name: "Epicycle Arm",
-    description: "Rotate the mirror riding on the rotating brass orrery arm.",
+    name: "Retrograde Observatory",
+    description: "Time adjustments around planetary arms that periodically reverse direction.",
     sun: { x: 150, y: 270, angle: 0 },
     mirrors: [
       { x: 380, y: 270, angle: 45 },
@@ -517,14 +517,88 @@ export const LEVELS = [
       {
         pivotX: 380,
         pivotY: 270,
-        radius: 64,
+        radius: 66,
         orbitAngle: 0,
-        orbitSpeed: 0.7,
+        orbitSpeed: 0.72,
+        retrograde: false,
         mirrorIndex: 0,
       },
     ],
-    receptors: [{ x: 580, y: 150 }],
-    pillars: [{ x: 470, y: 320, w: 48, h: 48 }],
+    receptors: [
+      { x: 610, y: 155 },
+      {
+        x: 585,
+        y: 385,
+        speed: 0.75,
+        track: { from: { x: 480, y: 385 }, to: { x: 660, y: 385 } },
+      },
+    ],
+    pillars: [{ x: 468, y: 246, w: 48, h: 48 }],
+    chargeRate: 0.62,
+    decayRate: 0.11,
+    timeLimit: 75,
+    updateHazards(dt, state) {
+      const arm = state.arms[0];
+      if (!arm) return;
+      state.reverseTimer = (state.reverseTimer ?? 5.5) - dt;
+      if (state.reverseTimer <= 0) {
+        arm.retrograde = !arm.retrograde;
+        state.reverseTimer = 5.5;
+        state.feedbackText = arm.retrograde ? "RETROGRADE ↺" : "PROGRADE ↻";
+        state.feedbackTimer = 1.4;
+      }
+    },
+    checkObjectives(state, engine) {
+      const [upper, lower] = state.receptors;
+      if (!upper || !lower) return;
+      if (!state.objectives.upperCharged && upper.charged) {
+        state.objectives.upperCharged = true;
+        if (engine) engine.addScore(250);
+      }
+      if (!state.objectives.lowerCharged && lower.charged) {
+        state.objectives.lowerCharged = true;
+        if (engine) engine.addScore(250);
+      }
+    },
+    renderOverlay(ctx, state) {
+      const arm = state.arms[0];
+      const [upper, lower] = state.receptors;
+      if (!arm || !upper || !lower) return;
+
+      // Retrograde phase indicator badge inside top-left of terrace
+      const isRetro = !!arm.retrograde;
+      const countdown = Math.ceil(state.reverseTimer ?? 5.5);
+      ctx.fillStyle = "rgba(11, 16, 32, 0.85)";
+      ctx.fillRect(72, 96, 224, 30);
+      ctx.strokeStyle = isRetro ? "#b79cff" : PALETTE.brassMid;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(72, 96, 224, 30);
+      ctx.fillStyle = isRetro ? "#e2d6ff" : PALETTE.brassLight;
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        `${isRetro ? "RETROGRADE ↺" : "PROGRADE ↻"}  ·  flip in ${countdown}s`,
+        82,
+        115
+      );
+
+      // Objective checklist panel inside bottom-left corner
+      const items = [
+        [!!upper.charged, "Upper Collector (+250)"],
+        [!!lower.charged, "Lower Collector (+250)"],
+        [!!state.completed, "Unlock Level 4 (+500 + time)"],
+      ];
+      ctx.fillStyle = "rgba(11, 16, 32, 0.82)";
+      ctx.fillRect(72, 372, 224, 68);
+      ctx.strokeStyle = PALETTE.brassDark;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(72, 372, 224, 68);
+      ctx.font = "11px monospace";
+      items.forEach(([done, label], i) => {
+        ctx.fillStyle = done ? PALETTE.receptorOn : PALETTE.muted;
+        ctx.fillText(`${done ? "[x]" : "[ ]"} ${label}`, 82, 390 + i * 18);
+      });
+    },
   }),
   createLevel({
     id: 4,
