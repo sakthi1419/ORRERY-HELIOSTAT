@@ -17,6 +17,10 @@ import {
   updateCollectors,
   updateChargedNodes,
 } from "./mechanics.js";
+import {
+  resolvePlayerCollisions,
+  updateGameplayStates,
+} from "./physics.js";
 
 const PLAY_BOUNDS = { x: 60, y: 84, w: 680, h: 372 };
 const PLAYER_SPEED = 190;
@@ -41,16 +45,9 @@ function updatePlayer(dt, state, engine) {
     if (vx !== 0) player.facingX = Math.sign(vx);
   }
 
-  const nextX = Math.max(bounds.x + 18, Math.min(bounds.x + bounds.w - 18, player.x + vx * dt));
-  const nextY = Math.max(bounds.y + 22, Math.min(bounds.y + bounds.h - 18, player.y + vy * dt));
-
-  const collides = (px, py) =>
-    pillars.some(
-      (p) => px + 10 > p.x && px - 10 < p.x + p.w && py + 10 > p.y && py - 8 < p.y + p.h
-    );
-
-  if (!collides(nextX, player.y)) player.x = nextX;
-  if (!collides(player.x, nextY)) player.y = nextY;
+  const nextX = player.x + vx * dt;
+  const nextY = player.y + vy * dt;
+  resolvePlayerCollisions(player, nextX, nextY, state);
 
   // Track nearest mirror for E / Space interaction
   let nearestIdx = -1;
@@ -107,6 +104,7 @@ function createLevel(config) {
         state.bounds
       );
       state.completed = updateChargedNodes(state.receptors, dt);
+      updateGameplayStates(state, dt);
     },
     render(ctx, state, engine) {
       const {

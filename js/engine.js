@@ -1,3 +1,5 @@
+import { validateMirrorInteraction } from "./physics.js";
+
 export class GameEngine {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -57,10 +59,18 @@ export class GameEngine {
     };
   }
 
-  _rotateMirror(index, deltaDeg) {
-    const mirrors = this.levelState.mirrors || [];
-    if (index < 0 || index >= mirrors.length) return;
-    mirrors[index].angle = (mirrors[index].angle + deltaDeg + 360) % 360;
+  _rotateMirror(index, deltaDeg, source = "mouse") {
+    const check = validateMirrorInteraction(index, this.levelState, {
+      paused: this.paused,
+      source,
+    });
+    if (!check.valid) return false;
+
+    const mirror = this.levelState.mirrors[index];
+    mirror.angle = (mirror.angle + deltaDeg + 360) % 360;
+    this.levelState.feedbackText = `Mirror ${index + 1}: ${mirror.angle}°`;
+    this.levelState.feedbackTimer = 1.2;
+    return true;
   }
 
   _handleMove(e) {
@@ -130,7 +140,7 @@ export class GameEngine {
     if ((code === "KeyE" || code === "Space") && !this.paused) {
       const idx = this.levelState.nearestMirrorIndex;
       if (typeof idx === "number" && idx !== -1) {
-        this._rotateMirror(idx, e.shiftKey ? -45 : 45);
+        this._rotateMirror(idx, e.shiftKey ? -45 : 45, "keyboard");
       }
     }
   }
