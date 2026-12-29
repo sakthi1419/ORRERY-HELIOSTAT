@@ -103,7 +103,12 @@ function createLevel(config) {
         state.pillars,
         state.bounds
       );
-      state.completed = updateChargedNodes(state.receptors, dt);
+      state.completed = updateChargedNodes(
+        state.receptors,
+        dt,
+        config.chargeRate || 0.55,
+        config.decayRate || 0.14
+      );
       updateGameplayStates(state, dt);
     },
     render(ctx, state, engine) {
@@ -154,7 +159,12 @@ function createLevel(config) {
       // 9. Controllable player avatar
       drawPlayer(ctx, player, elapsed, nearestMirrorIndex !== -1);
 
-      // 10. Top HUD header inside the sky band
+      // 10. Optional level-specific overlay (e.g., Level 1 guided tutorial)
+      if (typeof config.renderOverlay === "function") {
+        config.renderOverlay(ctx, state);
+      }
+
+      // 11. Top HUD header inside the sky band
       ctx.fillStyle = PALETTE.brassLight;
       ctx.font = "bold 18px monospace";
       ctx.textAlign = "left";
@@ -186,13 +196,63 @@ function createLevel(config) {
 export const LEVELS = [
   createLevel({
     id: 1,
-    name: "First Light",
-    description: "Align the mirror to charge the solar node.",
-    sun: { x: 180, y: 270, angle: 0 },
-    mirrors: [{ x: 460, y: 270, angle: 0 }],
-    receptors: [{ x: 460, y: 150 }],
+    name: "Tutorial Room",
+    description: "Learn basic heliostat alignment and charge one moving collector.",
+    sun: { x: 180, y: 280, angle: 0 },
+    mirrors: [{ x: 460, y: 280, angle: 0 }],
+    receptors: [
+      {
+        x: 460,
+        y: 155,
+        speed: 0.45,
+        track: { from: { x: 420, y: 155 }, to: { x: 500, y: 155 } },
+      },
+    ],
     arms: [],
     pillars: [],
+    chargeRate: 0.85,
+    decayRate: 0.05,
+    renderOverlay(ctx, state) {
+      const m = state.mirrors[0];
+      const r = state.receptors[0];
+      if (!m || !r) return;
+
+      // Subtle dashed aim guide from mirror up to the collector track
+      if (!r.charged) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(184, 242, 255, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y - 18);
+        ctx.lineTo(m.x, r.y + 18);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Guided step prompt at the bottom of the terrace
+      let tip = "";
+      if (state.completed) {
+        tip = "Well done! Press N or click Next to continue to Level 2.";
+      } else if (r.lit) {
+        tip = "Step 3/3: Beam locked! Hold steady while the collector charges.";
+      } else if (m.angle === 135 || m.angle === 315) {
+        tip = "Step 2/3: Great angle! Wait for the collector to pass through the beam.";
+      } else {
+        tip = `Step 1/3: Rotate the mirror (now ${m.angle}°) to 135° using Click or E/Space.`;
+      }
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.88)";
+      ctx.fillRect(90, 412, 620, 32);
+      ctx.strokeStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassMid;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(90, 412, 620, 32);
+
+      ctx.fillStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassLight;
+      ctx.font = "bold 12px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(tip, 400, 432);
+    },
   }),
   createLevel({
     id: 2,
