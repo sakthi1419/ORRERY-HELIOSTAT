@@ -224,6 +224,43 @@ export function drawOrreryArm(ctx, arm) {
   }
 }
 
+export function drawGearLink(ctx, first, second) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(201, 143, 46, 0.62)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.moveTo(snap(first.x), snap(first.y));
+  ctx.lineTo(snap(second.x), snap(second.y));
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawGear(ctx, gear) {
+  const radius = gear.radius || 24;
+  const toothCount = Math.max(8, Math.min(18, Math.round(gear.teeth / 6)));
+  ctx.save();
+  ctx.translate(snap(gear.x), snap(gear.y));
+  ctx.rotate((gear.angle * Math.PI) / 180);
+
+  const toothColor = gear.driverMirrorIndex !== undefined
+    ? PALETTE.brassLight
+    : PALETTE.brassMid;
+  ctx.fillStyle = toothColor;
+  for (let i = 0; i < toothCount; i++) {
+    ctx.save();
+    ctx.rotate((i / toothCount) * Math.PI * 2);
+    ctx.fillRect(-3, -radius - 5, 6, 9);
+    ctx.restore();
+  }
+
+  drawPixelCircleOutline(ctx, 0, 0, radius - 2, PALETTE.brassDark, 4);
+  drawPixelCircleOutline(ctx, 0, 0, radius - 7, toothColor, 3);
+  drawPixelRect(ctx, -5, -5, 10, 10, PALETTE.brassDark);
+  drawPixelRect(ctx, -2, -2, 4, 4, PALETTE.brassLight);
+  ctx.restore();
+}
+
 export function drawCollectorTrack(ctx, r) {
   if (r.track) {
     ctx.save();
