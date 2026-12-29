@@ -127,6 +127,7 @@ export class GameEngine {
   }
 
   _handleKeyDown(e) {
+    if (!this.running) return;
     const code = e.code;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
       e.preventDefault();

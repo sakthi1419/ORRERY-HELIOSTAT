@@ -40,6 +40,8 @@ body {
 }
 
 .menu-screen {
+  display: flex;
+  flex-direction: column;
   min-height: 480px;
   justify-content: center;
   gap: 18px;
@@ -214,6 +216,12 @@ body {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.game-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .hud-title {
