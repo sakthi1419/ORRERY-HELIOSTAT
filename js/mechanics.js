@@ -94,3 +94,53 @@ export function updateChargedNodes(nodes, dt, chargeRate = 0.55, decayRate = 0.1
 
   return allCharged;
 }
+
+/**
+ * Propagates an interactive gear's angular changes through a linked gear train.
+ * Each connection is an index pair: { a, b }; meshing gears rotate in opposite
+ * directions at a ratio determined by their tooth counts.
+ */
+export function updateInterlockedGears(gears, connections, mirrors) {
+  if (!gears || !gears.length || !connections || !connections.length) return;
+
+  const driverIndex = gears.findIndex((gear) => typeof gear.driverMirrorIndex === "number");
+  if (driverIndex === -1) return;
+
+  const driver = gears[driverIndex];
+  const inputAngle = mirrors[driver.driverMirrorIndex].angle;
+  const delta = ((inputAngle - driver.inputAngle + 540) % 360) - 180;
+  driver.inputAngle = inputAngle;
+  driver.angle += delta;
+
+  const deltas = Array(gears.length).fill(null);
+  deltas[driverIndex] = delta;
+  const queue = [driverIndex];
+
+  while (queue.length) {
+    const currentIndex = queue.shift();
+    for (const link of connections) {
+      let nextIndex;
+      let ratio;
+      if (link.a === currentIndex) {
+        nextIndex = link.b;
+        ratio = -gears[link.a].teeth / gears[link.b].teeth;
+      } else if (link.b === currentIndex) {
+        nextIndex = link.a;
+        ratio = -gears[link.b].teeth / gears[link.a].teeth;
+      } else {
+        continue;
+      }
+
+      if (deltas[nextIndex] !== null) continue;
+      deltas[nextIndex] = deltas[currentIndex] * ratio;
+      gears[nextIndex].angle += deltas[nextIndex];
+      queue.push(nextIndex);
+    }
+  }
+
+  for (const gear of gears) {
+    if (typeof gear.mirrorIndex !== "number" || !mirrors[gear.mirrorIndex]) continue;
+    const offset = gear.mirrorOffset || 0;
+    mirrors[gear.mirrorIndex].angle = ((gear.angle + offset) % 360 + 360) % 360;
+  }
+}
