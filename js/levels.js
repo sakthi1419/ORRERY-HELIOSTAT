@@ -787,55 +787,218 @@ export const LEVELS = [
   }),
   createLevel({
     id: 5,
-    name: "Aphelion Array",
-    description: "Charge both moving collectors with dual epicycle and retrograde arms.",
-    sun: { x: 400, y: 270, angle: 0 },
+    name: "Grand Orrery",
+    description: "Master a linked gear train, retrograde mirror arms, four moving collectors, and twin shutters.",
+    sun: { x: 105, y: 270, angle: 0 },
     mirrors: [
-      { x: 560, y: 270, angle: 45 },
-      { x: 240, y: 270, angle: 135 },
+      { x: 624, y: 336, angle: 45 },
+      { x: 270, y: 270, angle: 135 },
+      { x: 262, y: 145, angle: 135 },
     ],
     arms: [
       {
-        pivotX: 540,
+        pivotX: 270,
         pivotY: 270,
-        radius: 52,
+        radius: 8,
         orbitAngle: 0,
-        orbitSpeed: 0.6,
+        orbitSpeed: 0.33,
+        mirrorIndex: 1,
+      },
+      {
+        pivotX: 270,
+        pivotY: 145,
+        radius: 8,
+        orbitAngle: Math.PI,
+        orbitSpeed: 0.33,
+        retrograde: true,
+        mirrorIndex: 2,
+      },
+      {
+        pivotX: 610,
+        pivotY: 320,
+        radius: 14,
+        orbitAngle: 0,
+        orbitSpeed: 0.36,
         subArm: {
-          radius: 30,
-          orbitAngle: 0,
-          orbitSpeed: 1.1,
+          radius: 16,
+          orbitAngle: Math.PI / 2,
+          orbitSpeed: 0.82,
           retrograde: true,
           mirrorIndex: 0,
         },
       },
-      {
-        pivotX: 240,
-        pivotY: 270,
-        radius: 50,
-        orbitAngle: Math.PI,
-        orbitSpeed: 0.75,
-        retrograde: true,
-        mirrorIndex: 1,
-      },
+    ],
+    gears: [
+      { x: 624, y: 336, radius: 24, teeth: 40, angle: 45, driverMirrorIndex: 0 },
+      { x: 470, y: 250, radius: 29, teeth: 80, angle: 135 },
+      { x: 270, y: 145, radius: 32, teeth: 80, angle: 135, mirrorIndex: 2 },
+    ],
+    gearConnections: [
+      { a: 0, b: 1 },
+      { a: 1, b: 2 },
     ],
     receptors: [
       {
-        x: 620,
+        x: 420,
         y: 145,
-        speed: 1.0,
-        track: { from: { x: 520, y: 145 }, to: { x: 670, y: 145 } },
+        speed: 0.22,
+        track: { from: { x: 420, y: 145 }, to: { x: 660, y: 145 } },
       },
       {
-        x: 180,
-        y: 395,
-        speed: 1.0,
-        track: { from: { x: 120, y: 395 }, to: { x: 300, y: 395 } },
+        x: 340,
+        y: 215,
+        speed: 0.18,
+        track: { from: { x: 340, y: 215 }, to: { x: 535, y: 410 } },
+      },
+      {
+        x: 260,
+        y: 200,
+        speed: 0.42,
+        orbit: { x: 190, y: 270, radius: 70 },
+      },
+      {
+        x: 270,
+        y: 330,
+        speed: 0.32,
+        track: { from: { x: 270, y: 330 }, to: { x: 270, y: 430 } },
       },
     ],
+    playerStart: { x: 620, y: 300 },
     pillars: [
-      { x: 315, y: 145, w: 44, h: 44 },
-      { x: 440, y: 360, w: 44, h: 44 },
+      { x: 450, y: 195, w: 42, h: 44 },
+      { x: 390, y: 360, w: 42, h: 44 },
+      {
+        x: 190,
+        y: 200,
+        w: 30,
+        h: 20,
+        isHazard: true,
+        lane: "upper",
+        speed: 0.48,
+        damagePerSecond: 38,
+      },
+      {
+        x: 330,
+        y: 306,
+        w: 40,
+        h: 28,
+        isHazard: true,
+        lane: "diagonal",
+        speed: 0.72,
+        damagePerSecond: 48,
+      },
     ],
+    integrity: 55,
+    chargeRate: 0.72,
+    decayRate: 0.3,
+    timeLimit: 125,
+    updateHazards(dt, state) {
+      for (const shutter of state.pillars.filter((pillar) => pillar.isHazard)) {
+        shutter.phase = (shutter.phase || 0) + dt * shutter.speed;
+        const wave = 0.5 - 0.5 * Math.cos(shutter.phase);
+        if (shutter.lane === "upper") {
+          shutter.x = 190 + wave * 250;
+        } else {
+          shutter.x = 330 + wave * 290;
+        }
+      }
+    },
+    checkObjectives(state, engine) {
+      const labels = ["upperRail", "diagonalRail", "orbitingNode", "lowerRail"];
+      state.receptors.forEach((node, i) => {
+        const objective = labels[i];
+        if (node.charged && !state.objectives[objective]) {
+          state.objectives[objective] = true;
+          if (engine) engine.addScore(250);
+        }
+      });
+    },
+    renderOverlay(ctx, state) {
+      const outputGear = state.gears[2];
+      if (!outputGear) return;
+      const angle = ((outputGear.angle % 360) + 360) % 360;
+      const routes = [
+        [135, "UPPER RAIL"],
+        [157.5, "DIAGONAL RAIL"],
+        [180, "LOWER RAIL"],
+        [202.5, "ORBITAL NODE"],
+      ];
+      const route = routes.find(([target]) => Math.abs(angle - target) < 8);
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.88)";
+      ctx.fillRect(72, 96, 210, 82);
+      ctx.strokeStyle = PALETTE.brassMid;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(72, 96, 210, 82);
+      ctx.fillStyle = PALETTE.brassLight;
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("FINAL: GRAND ORRERY", 82, 114);
+      ctx.fillStyle = PALETTE.text;
+      ctx.font = "10px monospace";
+      ctx.fillText("Drive mirror: +45° per route", 82, 134);
+      ctx.fillText(`OUTPUT ${Math.round(angle)}° · ${route ? route[1] : "BETWEEN RAILS"}`, 82, 154);
+      ctx.fillText("All nodes lock only when fully charged", 82, 170);
+
+      const objectives = [
+        ["upperRail", "Upper rail"],
+        ["diagonalRail", "Diagonal rail"],
+        ["orbitingNode", "Orbiting node"],
+        ["lowerRail", "Lower rail"],
+      ];
+      ctx.fillStyle = "rgba(11, 16, 32, 0.88)";
+      ctx.fillRect(72, 348, 210, 88);
+      ctx.strokeStyle = PALETTE.brassDark;
+      ctx.strokeRect(72, 348, 210, 88);
+      ctx.font = "10px monospace";
+      objectives.forEach(([key, label], i) => {
+        ctx.fillStyle = state.objectives[key] ? PALETTE.receptorOn : PALETTE.muted;
+        ctx.fillText(`${state.objectives[key] ? "[x]" : "[ ]"} ${label}`, 82, 367 + i * 17);
+      });
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.9)";
+      ctx.fillRect(300, 412, 428, 32);
+      ctx.strokeStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassMid;
+      ctx.strokeRect(300, 412, 428, 32);
+      ctx.fillStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassLight;
+      ctx.textAlign = "center";
+      ctx.font = "bold 10px monospace";
+      ctx.fillText(
+        state.completed
+          ? "GRAND ORRERY MASTERED — ALL FOUR NODES LOCKED"
+          : "Time the arm sweep and twin shutters; unlit charge drains away.",
+        514,
+        432
+      );
+
+      for (const shutter of state.pillars.filter((pillar) => pillar.isHazard)) {
+        ctx.save();
+        ctx.strokeStyle = state.hazardFlash > 0.1
+          ? "#ff6b6b"
+          : "rgba(255, 138, 76, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(shutter.x - 2, shutter.y - 2, shutter.w + 4, shutter.h + 4);
+        ctx.restore();
+      }
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.88)";
+      ctx.fillRect(548, 72, 180, 26);
+      ctx.fillStyle = state.integrity < 25 ? "#ff6b6b" : "#f6cf65";
+      ctx.fillRect(552, 78, Math.round(132 * (state.integrity / 100)), 10);
+      ctx.strokeStyle = PALETTE.brassDark;
+      ctx.strokeRect(548, 72, 180, 26);
+      ctx.fillStyle = PALETTE.text;
+      ctx.textAlign = "left";
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(`INTEGRITY ${Math.ceil(state.integrity)}%`, 554, 95);
+
+      if (state.hazardFlash > 0.05) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 107, 107, ${state.hazardFlash * 0.65})`;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(64, 88, 672, 364);
+        ctx.restore();
+      }
+    },
   }),
 ];
