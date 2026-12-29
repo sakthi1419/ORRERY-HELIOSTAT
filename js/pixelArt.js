@@ -39,6 +39,29 @@ const STARS = Array.from({ length: 58 }, (_, i) => ({
   size: i % 5 === 0 ? 4 : 2,
   phase: i * 0.7,
 }));
+const MOUNTAIN_RIDGE = Array.from({ length: 40 }, (_, i) => {
+  const x = i * 20;
+  return {
+    x,
+    height: 26 + Math.floor((Math.sin(x * 0.015) + Math.cos(x * 0.032)) * 14),
+  };
+});
+
+const BACKGROUND_CACHE = new Map();
+const TERRACE_CACHE = new Map();
+
+function createCacheCanvas(width, height) {
+  if (typeof OffscreenCanvas !== "undefined") {
+    return new OffscreenCanvas(width, height);
+  }
+  if (typeof document !== "undefined") {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+  return null;
+}
 
 export function snap(v) {
   return Math.round(v / PIXEL) * PIXEL;
@@ -49,7 +72,7 @@ export function drawPixelRect(ctx, x, y, w, h, color) {
   ctx.fillRect(snap(x), snap(y), snap(w), snap(h));
 }
 
-export function drawBackground(ctx, width, height, elapsed) {
+function drawBackgroundBase(ctx, width, height) {
   // Banded twilight sky
   const bandH = height / 4;
   drawPixelRect(ctx, 0, 0, width, bandH, PALETTE.skyTop);
@@ -57,22 +80,36 @@ export function drawBackground(ctx, width, height, elapsed) {
   drawPixelRect(ctx, 0, bandH * 2, width, bandH, PALETTE.skyLow);
   drawPixelRect(ctx, 0, bandH * 3, width, bandH + 4, PALETTE.horizon);
 
-  // Twinkling pixel stars
-  for (const s of STARS) {
-    const twinkle = Math.sin(elapsed * 2.2 + s.phase);
-    const color = twinkle > 0.25 ? PALETTE.star : PALETTE.starDim;
-    drawPixelRect(ctx, s.x, s.y, s.size, s.size, color);
+}
+
+export function drawBackground(ctx, width, height, elapsed) {
+  const key = `${width}x${height}`;
+  let base = BACKGROUND_CACHE.get(key);
+  if (!base) {
+    base = createCacheCanvas(width, height);
+    if (base) {
+      const baseContext = base.getContext("2d");
+      baseContext.imageSmoothingEnabled = false;
+      drawBackgroundBase(baseContext, width, height);
+      BACKGROUND_CACHE.set(key, base);
+    }
   }
 
-  // Distant observatory mountain ridge
+  if (base) ctx.drawImage(base, 0, 0);
+  else drawBackgroundBase(ctx, width, height);
+  for (const star of STARS) {
+    const twinkle = Math.sin(elapsed * 2.2 + star.phase);
+    const color = twinkle > 0.25 ? PALETTE.star : PALETTE.starDim;
+    drawPixelRect(ctx, star.x, star.y, star.size, star.size, color);
+  }
+
   ctx.fillStyle = PALETTE.mountain;
-  for (let x = 0; x < width; x += 20) {
-    const ridgeH = 26 + Math.floor((Math.sin(x * 0.015) + Math.cos(x * 0.032)) * 14);
-    ctx.fillRect(x, 128 - ridgeH, 20, ridgeH + 60);
+  for (const ridge of MOUNTAIN_RIDGE) {
+    ctx.fillRect(ridge.x, 128 - ridge.height, 20, ridge.height + 60);
   }
 }
 
-export function drawTerrace(ctx, bounds) {
+function drawTerraceArtwork(ctx, bounds) {
   const { x, y, w, h } = bounds;
 
   // Drop shadow beneath platform
@@ -119,6 +156,26 @@ export function drawTerrace(ctx, bounds) {
     drawPixelRect(ctx, px + 4, py + 4, 8, 8, PALETTE.brassLight);
     drawPixelRect(ctx, px + 6, py + 6, 4, 4, PALETTE.sunCore);
   }
+}
+
+export function drawTerrace(ctx, bounds) {
+  const key = `${bounds.x},${bounds.y},${bounds.w},${bounds.h}`;
+  let surface = TERRACE_CACHE.get(key);
+  if (!surface) {
+    surface = createCacheCanvas(
+      Math.ceil(bounds.x + bounds.w + 10),
+      Math.ceil(bounds.y + bounds.h + 10)
+    );
+    if (surface) {
+      const surfaceContext = surface.getContext("2d");
+      surfaceContext.imageSmoothingEnabled = false;
+      drawTerraceArtwork(surfaceContext, bounds);
+      TERRACE_CACHE.set(key, surface);
+    }
+  }
+
+  if (surface) ctx.drawImage(surface, 0, 0);
+  else drawTerraceArtwork(ctx, bounds);
 }
 
 export function drawPixelCircleOutline(ctx, cx, cy, radius, color, size = 2) {

@@ -329,6 +329,8 @@ body {
 
 .hud-controls {
   display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -358,6 +360,45 @@ button:hover {
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
 }
 
+.touch-controls {
+  display: none;
+}
+
+.touch-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(2, 42px);
+  gap: 5px;
+}
+
+.touch-controls button {
+  min-width: 46px;
+  min-height: 40px;
+  padding: 4px;
+  touch-action: none;
+  user-select: none;
+}
+
+.touch-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.touch-down {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.touch-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+
 #game-canvas {
   display: block;
   width: 800px;
@@ -381,6 +422,11 @@ button:hover {
 }
 
 @media (max-width: 700px) {
+  .touch-controls {
+    display: flex;
+    justify-content: center;
+  }
+
   .live-hud {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

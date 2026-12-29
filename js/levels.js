@@ -809,7 +809,7 @@ export const LEVELS = [
       {
         pivotX: 270,
         pivotY: 270,
-        radius: 8,
+        radius: 6,
         orbitAngle: 0,
         orbitSpeed: 0.33,
         mirrorIndex: 1,
@@ -817,8 +817,8 @@ export const LEVELS = [
       {
         pivotX: 270,
         pivotY: 145,
-        radius: 8,
-        orbitAngle: Math.PI,
+        radius: 6,
+        orbitAngle: 0,
         orbitSpeed: 0.33,
         retrograde: true,
         mirrorIndex: 2,

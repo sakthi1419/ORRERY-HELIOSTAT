@@ -394,6 +394,20 @@ gameSpeedSelect.addEventListener("change", applySettings);
 highContrastToggle.addEventListener("change", applySettings);
 musicVolumeSlider.addEventListener("input", applySettings);
 sfxVolumeSlider.addEventListener("input", applySettings);
+const movementButtons = document.querySelectorAll("[data-move-key]");
+movementButtons.forEach((button) => {
+  const release = () => engine.keys.delete(button.dataset.moveKey);
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    if (!engine.running || engine.paused) return;
+    engine.keys.add(button.dataset.moveKey);
+    button.setPointerCapture(event.pointerId);
+  });
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("lostpointercapture", release);
+});
+window.addEventListener("blur", () => engine.keys.clear());
 document.getElementById("btn-clear-progress").addEventListener("click", () => {
   if (!window.confirm("Clear unlocked levels and all saved best scores?")) return;
   saveData = makeDefaultSave();
