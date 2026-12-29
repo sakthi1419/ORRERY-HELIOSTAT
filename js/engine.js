@@ -47,6 +47,7 @@ export class GameEngine {
     this.onPauseChange = callbacks.onPauseChange || null;
     this.onScoreChange = callbacks.onScoreChange || null;
     this.onHudUpdate = callbacks.onHudUpdate || null;
+    this.onMirrorRotate = callbacks.onMirrorRotate || null;
 
     this._loop = this._loop.bind(this);
     this._handleMove = this._handleMove.bind(this);
@@ -83,6 +84,7 @@ export class GameEngine {
     mirror.angle = (mirror.angle + deltaDeg + 360) % 360;
     this.levelState.feedbackText = `Mirror ${index + 1}: ${mirror.angle}°`;
     this.levelState.feedbackTimer = 1.2;
+    if (this.onMirrorRotate) this.onMirrorRotate(index, mirror);
     return true;
   }
 

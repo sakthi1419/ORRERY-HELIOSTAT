@@ -78,6 +78,15 @@
         <span><strong>High contrast</strong><small>Increase contrast on panels and status text.</small></span>
         <input id="setting-high-contrast" type="checkbox" />
       </label>
+      <label class="setting-row" for="setting-music-volume">
+        <span><strong>Music volume</strong><small>Procedural ambient orrery score.</small></span>
+        <input id="setting-music-volume" type="range" min="0" max="1" step="0.05" />
+      </label>
+      <label class="setting-row" for="setting-sfx-volume">
+        <span><strong>Sound effects</strong><small>Mirror, charge, hazard, and victory tones.</small></span>
+        <input id="setting-sfx-volume" type="range" min="0" max="1" step="0.05" />
+      </label>
+      <p id="audio-status" class="screen-copy" role="status">Audio starts after pressing Play.</p>
       <div class="setting-row">
         <span><strong>Saved progress</strong><small id="storage-status">Progress is stored locally in this browser.</small></span>
         <button id="btn-clear-progress" class="button-danger" type="button">Clear progress</button>

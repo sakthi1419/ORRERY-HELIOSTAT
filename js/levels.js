@@ -239,7 +239,7 @@ function createLevel(config) {
       for (const gear of gears) drawGear(ctx, gear);
 
       // 4. Light beam
-      drawBeam(ctx, beamSegments);
+      drawBeam(ctx, beamSegments, elapsed);
 
       // 5. Obstacle pillars
       for (const p of pillars) drawPillar(ctx, p);

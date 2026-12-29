@@ -1,4 +1,5 @@
 import { GameEngine } from "./engine.js";
+import { AudioDirector } from "./audio.js";
 import { LEVELS } from "./levels.js";
 
 const canvas = document.getElementById("game-canvas");
@@ -13,8 +14,11 @@ const fpsCounter = document.getElementById("fps-counter");
 const menuProgress = document.getElementById("menu-progress");
 const levelList = document.getElementById("level-list");
 const storageStatus = document.getElementById("storage-status");
+const audioStatus = document.getElementById("audio-status");
 const gameSpeedSelect = document.getElementById("setting-game-speed");
 const highContrastToggle = document.getElementById("setting-high-contrast");
+const musicVolumeSlider = document.getElementById("setting-music-volume");
+const sfxVolumeSlider = document.getElementById("setting-sfx-volume");
 const btnPrev = document.getElementById("btn-prev");
 const btnNext = document.getElementById("btn-next");
 const btnPause = document.getElementById("btn-pause");
@@ -33,11 +37,17 @@ const makeDefaultSave = () => ({
   version: 1,
   unlockedLevelIndex: 0,
   bestScores: {},
-  settings: { gameSpeed: 1, highContrast: false },
+  settings: { gameSpeed: 1, highContrast: false, musicVolume: 0.35, sfxVolume: 0.65 },
 });
 let storageError = "";
+let audioError = "";
 let saveData;
 let engine;
+let previousChargedCount = 0;
+let previousLevel = 0;
+let previousHazardContact = false;
+let previousCompleted = false;
+let previousFailed = false;
 
 function showStorageError() {
   storageError = "Local save unavailable";

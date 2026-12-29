@@ -163,6 +163,18 @@ export function drawReceptor(ctx, r, elapsed) {
   if (active) {
     const pulse = Math.sin(elapsed * (charged ? 4 : 7)) * 2;
     drawPixelRect(ctx, x - 20 - pulse, y - 20 - pulse, 40 + pulse * 2, 40 + pulse * 2, PALETTE.receptorGlow);
+    for (let i = 0; i < 5; i++) {
+      const phase = elapsed * (charged ? 1.6 : 2.8) + (i / 5) * Math.PI * 2;
+      const orbit = 22 + Math.sin(phase * 0.7) * 3;
+      drawPixelRect(
+        ctx,
+        x + Math.cos(phase) * orbit,
+        y + Math.sin(phase) * orbit,
+        3,
+        3,
+        charged ? "#9effc7" : PALETTE.glassLight
+      );
+    }
   }
   // Outer brass socket
   drawPixelRect(ctx, x - 14, y - 14, 28, 28, PALETTE.brassDark);
@@ -310,7 +322,7 @@ export function drawMirror(ctx, m, hovered) {
   ctx.restore();
 }
 
-export function drawBeam(ctx, segments) {
+export function drawBeam(ctx, segments, elapsed = 0) {
   ctx.save();
   ctx.lineCap = "square";
   // Outer glow
@@ -330,6 +342,21 @@ export function drawBeam(ctx, segments) {
     ctx.moveTo(snap(seg.x1), snap(seg.y1));
     ctx.lineTo(snap(seg.x2), snap(seg.y2));
     ctx.stroke();
+  }
+  for (const seg of segments) {
+    const dx = seg.x2 - seg.x1;
+    const dy = seg.y2 - seg.y1;
+    for (let i = 0; i < 3; i++) {
+      const progress = (elapsed * 0.28 + i / 3) % 1;
+      drawPixelRect(
+        ctx,
+        seg.x1 + dx * progress - 1,
+        seg.y1 + dy * progress - 1,
+        3,
+        3,
+        PALETTE.glassLight
+      );
+    }
   }
   ctx.restore();
 }
