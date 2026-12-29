@@ -19,8 +19,15 @@ export class GameEngine {
 
     this.levels = levels;
     this.currentLevelIndex = 0;
-    this.unlockedLevelIndex = 0;
+    const savedUnlockedIndex = Number.isInteger(callbacks.initialUnlockedLevelIndex)
+      ? callbacks.initialUnlockedLevelIndex
+      : 0;
+    this.unlockedLevelIndex = Math.max(0, Math.min(
+      Math.max(0, levels.length - 1),
+      savedUnlockedIndex
+    ));
     this.score = 0;
+    this.gameSpeed = callbacks.gameSpeed === 0.75 ? 0.75 : 1;
     this.awardedLevels = new Set();
     this.levelState = {};
     this.pointer = { x: -1, y: -1, hoveredMirrorIndex: -1 };
@@ -177,6 +184,7 @@ export class GameEngine {
       level: this.currentLevelIndex + 1,
       totalLevels: this.levels.length,
       score: this.score,
+      levelScore: this.score - (state.scoreAtStart || 0),
       timeRemaining: typeof state.timeRemaining === "number" ? state.timeRemaining : null,
       chargedCount: typeof state.chargedCount === "number"
         ? state.chargedCount
@@ -220,6 +228,7 @@ export class GameEngine {
       completed: false,
       failed: false,
       failReason: "",
+      scoreAtStart: this.score,
     };
 
     if (this.currentLevel && typeof this.currentLevel.init === "function") {
@@ -305,10 +314,11 @@ export class GameEngine {
   }
 
   update(dt) {
-    this.levelState.elapsed += dt;
+    const simulationDt = dt * this.gameSpeed;
+    this.levelState.elapsed += simulationDt;
     const level = this.currentLevel;
     if (level && typeof level.update === "function") {
-      level.update(dt, this.levelState, this);
+      level.update(simulationDt, this.levelState, this);
     }
     if (this.onHudUpdate) {
       this._hudTimer += dt;
