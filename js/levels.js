@@ -106,7 +106,7 @@ function createLevel(config) {
       state.failed = false;
       state.failReason = "";
       state.timeRemaining = typeof config.timeLimit === "number" ? config.timeLimit : null;
-      state.integrity = 100;
+      state.integrity = typeof config.integrity === "number" ? config.integrity : 100;
       state.hazardFlash = 0;
       state.objectives = {
         aligned: false,
@@ -672,10 +672,27 @@ export const LEVELS = [
     pillars: [
       { x: 450, y: 195, w: 42, h: 44 },
       { x: 390, y: 360, w: 42, h: 44 },
+      {
+        x: 330,
+        y: 306,
+        w: 40,
+        h: 28,
+        isHazard: true,
+        speed: 0.72,
+        damagePerSecond: 42,
+      },
     ],
-    chargeRate: 0.75,
-    decayRate: 0.06,
-    timeLimit: 110,
+    integrity: 70,
+    chargeRate: 0.72,
+    decayRate: 0.22,
+    timeLimit: 90,
+    updateHazards(dt, state) {
+      const shutter = state.pillars.find((pillar) => pillar.isHazard);
+      if (!shutter) return;
+      shutter.phase = (shutter.phase || 0) + dt * shutter.speed;
+      const wave = 0.5 - 0.5 * Math.cos(shutter.phase);
+      shutter.x = 330 + wave * 290;
+    },
     checkObjectives(state, engine) {
       const labels = ["upperRail", "diagonalRail", "lowerRail"];
       state.receptors.forEach((node, i) => {
@@ -732,10 +749,40 @@ export const LEVELS = [
       ctx.textAlign = "center";
       ctx.font = "bold 10px monospace";
       ctx.fillText(
-        "Click the drive mirror once for diagonal, twice for lower; charge and lock each node.",
+        "Click the drive mirror +45° per rail; time the shutter and avoid contact.",
         505,
         432
       );
+
+      const shutter = state.pillars.find((pillar) => pillar.isHazard);
+      if (shutter) {
+        ctx.save();
+        ctx.strokeStyle = state.hazardFlash > 0.1
+          ? "#ff6b6b"
+          : "rgba(255, 138, 76, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(shutter.x - 2, shutter.y - 2, shutter.w + 4, shutter.h + 4);
+        ctx.restore();
+      }
+
+      ctx.fillStyle = "rgba(11, 16, 32, 0.88)";
+      ctx.fillRect(548, 72, 180, 26);
+      ctx.fillStyle = state.integrity < 30 ? "#ff6b6b" : "#f6cf65";
+      ctx.fillRect(552, 78, Math.round(132 * (state.integrity / 100)), 10);
+      ctx.strokeStyle = PALETTE.brassDark;
+      ctx.strokeRect(548, 72, 180, 26);
+      ctx.fillStyle = PALETTE.text;
+      ctx.textAlign = "left";
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(`INTEGRITY ${Math.ceil(state.integrity)}%`, 554, 95);
+
+      if (state.hazardFlash > 0.05) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 107, 107, ${state.hazardFlash * 0.65})`;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(64, 88, 672, 364);
+        ctx.restore();
+      }
     },
   }),
   createLevel({
