@@ -7,9 +7,16 @@ import {
   drawMirror,
   drawBeam,
   drawPlayer,
+  drawOrreryArm,
+  drawCollectorTrack,
   traceBeam,
   PALETTE,
 } from "./pixelArt.js";
+import {
+  updateOrreryArms,
+  updateCollectors,
+  updateChargedNodes,
+} from "./mechanics.js";
 
 const PLAY_BOUNDS = { x: 60, y: 84, w: 680, h: 372 };
 const PLAYER_SPEED = 190;
@@ -65,7 +72,18 @@ function createLevel(config) {
       state.bounds = PLAY_BOUNDS;
       state.sun = { ...config.sun };
       state.mirrors = config.mirrors.map((m) => ({ ...m }));
-      state.receptors = config.receptors.map((r) => ({ ...r, lit: false }));
+      state.receptors = config.receptors.map((r) => ({
+        ...r,
+        lit: false,
+        charge: 0,
+        charged: false,
+        track: r.track ? { from: { ...r.track.from }, to: { ...r.track.to } } : null,
+        orbit: r.orbit ? { ...r.orbit } : null,
+      }));
+      state.arms = (config.arms || []).map((a) => ({
+        ...a,
+        subArm: a.subArm ? { ...a.subArm } : null,
+      }));
       state.pillars = (config.pillars || []).map((p) => ({ ...p }));
       state.player = {
         x: config.playerStart ? config.playerStart.x : 110,
@@ -78,6 +96,8 @@ function createLevel(config) {
       state.completed = false;
     },
     update(dt, state, engine) {
+      updateOrreryArms(state.arms, dt, state);
+      updateCollectors(state.receptors, dt);
       updatePlayer(dt, state, engine);
       state.beamSegments = traceBeam(
         state.sun,
@@ -86,8 +106,7 @@ function createLevel(config) {
         state.pillars,
         state.bounds
       );
-      state.completed =
-        state.receptors.length > 0 && state.receptors.every((r) => r.lit);
+      state.completed = updateChargedNodes(state.receptors, dt);
     },
     render(ctx, state, engine) {
       const {
@@ -98,6 +117,7 @@ function createLevel(config) {
         sun,
         mirrors,
         receptors,
+        arms,
         pillars,
         beamSegments,
         player,
@@ -110,29 +130,33 @@ function createLevel(config) {
       // 2. Clear pixel-art stone & brass play terrace
       drawTerrace(ctx, bounds);
 
-      // 3. Light beam
+      // 3. Moving collector tracks & epicycle orrery arms
+      for (const r of receptors) drawCollectorTrack(ctx, r);
+      for (const a of arms) drawOrreryArm(ctx, a);
+
+      // 4. Light beam
       drawBeam(ctx, beamSegments);
 
-      // 4. Obstacle pillars
+      // 5. Obstacle pillars
       for (const p of pillars) drawPillar(ctx, p);
 
-      // 5. Target receptors
+      // 6. Target receptors / charged nodes
       for (const r of receptors) drawReceptor(ctx, r, elapsed);
 
-      // 6. Interactive heliostat mirrors
+      // 7. Interactive heliostat mirrors
       mirrors.forEach((m, i) => {
         const hovered =
           (engine && engine.pointer.hoveredMirrorIndex === i) || i === nearestMirrorIndex;
         drawMirror(ctx, m, hovered);
       });
 
-      // 7. Central solar emitter
+      // 8. Central solar emitter
       drawSun(ctx, sun, elapsed);
 
-      // 8. Controllable player avatar
+      // 9. Controllable player avatar
       drawPlayer(ctx, player, elapsed, nearestMirrorIndex !== -1);
 
-      // 9. Top HUD header inside the sky band
+      // 10. Top HUD header inside the sky band
       ctx.fillStyle = PALETTE.brassLight;
       ctx.font = "bold 18px monospace";
       ctx.textAlign = "left";
@@ -142,18 +166,21 @@ function createLevel(config) {
       ctx.font = "12px monospace";
       ctx.fillText("WASD/Arrows move · E/Space or Click/Right-Click/Wheel mirror · R reset · P pause", 60, 60);
 
-      // Completion badge
-      if (state.completed) {
-        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-        ctx.fillRect(width - 250, 22, 190, 38);
-        ctx.strokeStyle = PALETTE.receptorOn;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(width - 250, 22, 190, 38);
-        ctx.fillStyle = PALETTE.receptorOn;
-        ctx.font = "bold 14px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText("RECEPTOR ALIGNED!", width - 155, 46);
-      }
+      // Charged node counter & completion badge
+      const chargedCount = receptors.filter((r) => r.charged).length;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(width - 250, 22, 190, 38);
+      ctx.strokeStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassMid;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(width - 250, 22, 190, 38);
+      ctx.fillStyle = state.completed ? PALETTE.receptorOn : PALETTE.brassLight;
+      ctx.font = "bold 14px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        state.completed ? "ARRAY CHARGED!" : `NODES: ${chargedCount} / ${receptors.length}`,
+        width - 155,
+        46
+      );
     },
   };
 }
@@ -162,71 +189,137 @@ export const LEVELS = [
   createLevel({
     id: 1,
     name: "First Light",
-    description: "Rotate the mirror to guide the solar beam into the receptor.",
+    description: "Align the mirror to charge the solar node.",
     sun: { x: 180, y: 270, angle: 0 },
     mirrors: [{ x: 460, y: 270, angle: 0 }],
     receptors: [{ x: 460, y: 150 }],
+    arms: [],
     pillars: [],
   }),
   createLevel({
     id: 2,
-    name: "Twin Orbits",
-    description: "Bounce the beam around the central brass pillar.",
+    name: "Moving Collector",
+    description: "Intercept the patrolling light collector to charge it.",
     sun: { x: 160, y: 340, angle: 0 },
     mirrors: [
       { x: 420, y: 340, angle: 90 },
       { x: 420, y: 170, angle: 0 },
     ],
-    receptors: [{ x: 640, y: 170 }],
-    pillars: [{ x: 300, y: 200, w: 48, h: 48 }],
+    receptors: [
+      {
+        x: 620,
+        y: 170,
+        speed: 1.1,
+        track: { from: { x: 540, y: 170 }, to: { x: 670, y: 170 } },
+      },
+    ],
+    arms: [],
+    pillars: [{ x: 290, y: 205, w: 48, h: 48 }],
   }),
   createLevel({
     id: 3,
-    name: "Solstice Drift",
-    description: "Route sunlight through three heliostat mirrors.",
-    sun: { x: 150, y: 170, angle: 0 },
+    name: "Epicycle Arm",
+    description: "Rotate the mirror riding on the rotating brass orrery arm.",
+    sun: { x: 150, y: 270, angle: 0 },
     mirrors: [
-      { x: 340, y: 170, angle: 0 },
-      { x: 340, y: 360, angle: 90 },
-      { x: 610, y: 360, angle: 0 },
+      { x: 380, y: 270, angle: 45 },
+      { x: 580, y: 270, angle: 90 },
     ],
-    receptors: [{ x: 610, y: 170 }],
-    pillars: [
-      { x: 455, y: 230, w: 52, h: 52 },
+    arms: [
+      {
+        pivotX: 380,
+        pivotY: 270,
+        radius: 64,
+        orbitAngle: 0,
+        orbitSpeed: 0.7,
+        mirrorIndex: 0,
+      },
     ],
+    receptors: [{ x: 580, y: 150 }],
+    pillars: [{ x: 470, y: 320, w: 48, h: 48 }],
   }),
   createLevel({
     id: 4,
-    name: "Eclipse Relay",
-    description: "Navigate twin shadow blocks across the observatory.",
+    name: "Retrograde Pair",
+    description: "Counter-rotating planetary arm sweeps the mirror through the beam.",
     sun: { x: 160, y: 270, angle: 0 },
     mirrors: [
-      { x: 280, y: 270, angle: 0 },
-      { x: 280, y: 140, angle: 90 },
-      { x: 600, y: 140, angle: 0 },
-      { x: 600, y: 370, angle: 90 },
+      { x: 360, y: 270, angle: 45 },
+      { x: 600, y: 160, angle: 0 },
     ],
-    receptors: [{ x: 440, y: 370 }],
-    pillars: [
-      { x: 410, y: 230, w: 44, h: 72 },
-      { x: 510, y: 230, w: 44, h: 72 },
+    arms: [
+      {
+        pivotX: 380,
+        pivotY: 270,
+        radius: 56,
+        orbitAngle: 0,
+        orbitSpeed: 0.65,
+        subArm: {
+          radius: 34,
+          orbitAngle: Math.PI / 2,
+          orbitSpeed: 1.15,
+          retrograde: true,
+          mirrorIndex: 0,
+        },
+      },
     ],
+    receptors: [
+      { x: 600, y: 370 },
+      { x: 380, y: 130, speed: 0.9, orbit: { x: 380, y: 270, radius: 130 } },
+    ],
+    pillars: [{ x: 485, y: 235, w: 44, h: 72 }],
   }),
   createLevel({
     id: 5,
     name: "Aphelion Array",
-    description: "Align the full grand array around the central core.",
+    description: "Charge both moving collectors with dual epicycle and retrograde arms.",
     sun: { x: 400, y: 270, angle: 0 },
     mirrors: [
-      { x: 620, y: 270, angle: 0 },
-      { x: 620, y: 140, angle: 90 },
-      { x: 180, y: 140, angle: 0 },
-      { x: 180, y: 390, angle: 90 },
+      { x: 560, y: 270, angle: 45 },
+      { x: 240, y: 270, angle: 135 },
     ],
-    receptors: [{ x: 420, y: 390 }],
+    arms: [
+      {
+        pivotX: 540,
+        pivotY: 270,
+        radius: 52,
+        orbitAngle: 0,
+        orbitSpeed: 0.6,
+        subArm: {
+          radius: 30,
+          orbitAngle: 0,
+          orbitSpeed: 1.1,
+          retrograde: true,
+          mirrorIndex: 0,
+        },
+      },
+      {
+        pivotX: 240,
+        pivotY: 270,
+        radius: 50,
+        orbitAngle: Math.PI,
+        orbitSpeed: 0.75,
+        retrograde: true,
+        mirrorIndex: 1,
+      },
+    ],
+    receptors: [
+      {
+        x: 620,
+        y: 145,
+        speed: 1.0,
+        track: { from: { x: 520, y: 145 }, to: { x: 670, y: 145 } },
+      },
+      {
+        x: 180,
+        y: 395,
+        speed: 1.0,
+        track: { from: { x: 120, y: 395 }, to: { x: 300, y: 395 } },
+      },
+    ],
     pillars: [
-      { x: 300, y: 240, w: 48, h: 48 },
-      { x: 490, y: 240, w: 48, h: 48 },
+      { x: 315, y: 145, w: 44, h: 44 },
+      { x: 440, y: 360, w: 44, h: 44 },
     ],
   }),
 ];

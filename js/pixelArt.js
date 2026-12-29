@@ -158,20 +158,88 @@ export function drawPillar(ctx, pillar) {
 }
 
 export function drawReceptor(ctx, r, elapsed) {
-  const { x, y, lit } = r;
-  if (lit) {
-    const pulse = Math.sin(elapsed * 6) * 2;
+  const { x, y, lit, charged, charge = 0 } = r;
+  const active = lit || charged;
+  if (active) {
+    const pulse = Math.sin(elapsed * (charged ? 4 : 7)) * 2;
     drawPixelRect(ctx, x - 20 - pulse, y - 20 - pulse, 40 + pulse * 2, 40 + pulse * 2, PALETTE.receptorGlow);
   }
   // Outer brass socket
   drawPixelRect(ctx, x - 14, y - 14, 28, 28, PALETTE.brassDark);
-  drawPixelRect(ctx, x - 12, y - 12, 24, 24, PALETTE.brassMid);
+  drawPixelRect(ctx, x - 12, y - 12, 24, 24, charged ? PALETTE.receptorOn : PALETTE.brassMid);
   // Inner crystal
-  drawPixelRect(ctx, x - 8, y - 8, 16, 16, lit ? PALETTE.receptorOn : PALETTE.receptorOff);
-  if (lit) {
+  const innerColor = charged ? "#9effc7" : lit ? PALETTE.receptorOn : PALETTE.receptorOff;
+  drawPixelRect(ctx, x - 8, y - 8, 16, 16, innerColor);
+  if (active) {
     drawPixelRect(ctx, x - 4, y - 4, 8, 8, "#ffffff");
   } else {
     drawPixelRect(ctx, x - 4, y - 4, 4, 4, "#5c6c91");
+  }
+
+  // Pixel charge progress bar above the node when charging or charged
+  if (charge > 0) {
+    const bw = 28;
+    const bx = x - bw / 2;
+    const by = y - 24;
+    drawPixelRect(ctx, bx - 2, by - 2, bw + 4, 8, "#0f172a");
+    drawPixelRect(ctx, bx, by, Math.round(bw * Math.min(1, charge)), 4, charged ? "#6cf0a6" : "#f6cf65");
+  }
+}
+
+export function drawOrreryArm(ctx, arm) {
+  if (arm.tipX == null || arm.tipY == null) return;
+
+  // Track guide circle
+  drawPixelCircleOutline(ctx, arm.pivotX, arm.pivotY, arm.radius, "rgba(201, 143, 46, 0.25)", 2);
+
+  // Brass connecting rod
+  ctx.save();
+  ctx.strokeStyle = arm.retrograde ? "#7b61b8" : PALETTE.brassMid;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(snap(arm.pivotX), snap(arm.pivotY));
+  ctx.lineTo(snap(arm.tipX), snap(arm.tipY));
+  ctx.stroke();
+  ctx.restore();
+
+  // Pivot bearing hub
+  drawPixelRect(ctx, arm.pivotX - 6, arm.pivotY - 6, 12, 12, PALETTE.brassDark);
+  drawPixelRect(ctx, arm.pivotX - 4, arm.pivotY - 4, 8, 8, arm.retrograde ? "#b79cff" : PALETTE.brassLight);
+
+  // Draw optional retrograde planetary sub-arm (epicycle)
+  if (arm.subArm && arm.subArm.tipX != null) {
+    const sub = arm.subArm;
+    drawPixelCircleOutline(ctx, sub.pivotX, sub.pivotY, sub.radius, "rgba(183, 156, 255, 0.35)", 2);
+    ctx.save();
+    ctx.strokeStyle = "#b79cff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(snap(sub.pivotX), snap(sub.pivotY));
+    ctx.lineTo(snap(sub.tipX), snap(sub.tipY));
+    ctx.stroke();
+    ctx.restore();
+
+    drawPixelRect(ctx, sub.pivotX - 4, sub.pivotY - 4, 8, 8, "#7b61b8");
+    drawPixelRect(ctx, sub.pivotX - 2, sub.pivotY - 2, 4, 4, "#e2d6ff");
+  }
+}
+
+export function drawCollectorTrack(ctx, r) {
+  if (r.track) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(108, 240, 166, 0.25)";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(snap(r.track.from.x), snap(r.track.from.y));
+    ctx.lineTo(snap(r.track.to.x), snap(r.track.to.y));
+    ctx.stroke();
+    ctx.restore();
+
+    drawPixelRect(ctx, r.track.from.x - 4, r.track.from.y - 4, 8, 8, PALETTE.brassDark);
+    drawPixelRect(ctx, r.track.to.x - 4, r.track.to.y - 4, 8, 8, PALETTE.brassDark);
+  } else if (r.orbit) {
+    drawPixelCircleOutline(ctx, r.orbit.x, r.orbit.y, r.orbit.radius, "rgba(108, 240, 166, 0.28)", 2);
   }
 }
 
